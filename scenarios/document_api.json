@@ -1,0 +1,67 @@
+{
+  "name": "Document extraction API",
+  "kind": "document",
+  "description": "A vendor's API reads invoices, receipts and other documents and returns structured fields. It charges per document type with a pooled allowance of pages. The buyer would otherwise key pages in by hand.",
+  "units": {
+    "primary": "document type",
+    "primary_plural": "document types",
+    "secondary": "thousand pages a month",
+    "secondary_plural": "thousand pages a month",
+    "pooled": true
+  },
+  "price_book": {
+    "tiers": [
+      {
+        "name": "Starter",
+        "base_per_unit": 600,
+        "included_secondary": 3,
+        "overage_per_secondary": 200
+      },
+      {
+        "name": "Business",
+        "base_per_unit": 2500,
+        "included_secondary": 25,
+        "overage_per_secondary": 60
+      },
+      {
+        "name": "Enterprise",
+        "base_per_unit": 3000,
+        "included_secondary": 50,
+        "overage_per_secondary": 50,
+        "platform_fee": 30000,
+        "add_ons": {
+          "private_deployment": 20000,
+          "review_queue": 6000
+        }
+      }
+    ],
+    "discount_bands": [
+      {
+        "min_units": 3,
+        "rate": 0.1
+      },
+      {
+        "min_units": 5,
+        "rate": 0.2
+      }
+    ],
+    "max_price_share": 0.5
+  },
+  "deal": {
+    "tier": "Business",
+    "add_ons": []
+  },
+  "buyer": {
+    "document_types": 4,
+    "setup_hours_per_document_type": 40,
+    "pages_per_month": 60000,
+    "page_growth_per_month": 0.015,
+    "minutes_per_page_manual": 2.0,
+    "straight_through_rate": 0.7,
+    "review_minutes_per_exception": 0.75,
+    "cost_per_hour": 45,
+    "months": 36,
+    "discount_rate_per_month": 0.01,
+    "assumed_value_per_page": 0.05
+  }
+}

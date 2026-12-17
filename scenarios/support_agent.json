@@ -1,0 +1,13 @@
+{
+  "name": "AI support agent",
+  "kind": "support",
+  "description": "A support product whose AI agent resolves a rising share of conversations. Compares vendor revenue under seat pricing with seats plus a price per resolution. A billed resolution can include a customer who left without confirming the answer helped.",
+  "team": {
+    "conversations_per_month": 20000,
+    "conversations_per_agent_per_month": 800,
+    "seat_price_per_month": 100,
+    "price_per_resolution": 0.90,
+    "assumed_share": 0.3
+  },
+  "rates": [0.25, 0.40, 0.55, 0.70, 0.80]
+}

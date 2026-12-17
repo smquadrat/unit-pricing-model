@@ -1,0 +1,14 @@
+[project]
+name = "unitpricing"
+version = "2.0.0"
+description = "Unit-based pricing, a buyer value check and a price check, with synthetic scenarios"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+
+[project.optional-dependencies]
+app = ["streamlit>=1.68", "plotly>=7.2", "pandas>=3.0"]
+test = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,78 @@
+{
+  "name": "SDK generator",
+  "kind": "sdk",
+  "description": "A vendor generates and maintains client SDKs for a buyer's API, one SDK per programming language. It charges per SDK with an allowance of API endpoints. The buyer would otherwise build and maintain the SDKs with its own engineers.",
+  "units": {
+    "primary": "SDK",
+    "primary_plural": "SDKs",
+    "secondary": "endpoint",
+    "secondary_plural": "endpoints",
+    "pooled": false
+  },
+  "price_book": {
+    "tiers": [
+      {
+        "name": "Starter",
+        "base_per_unit": 120,
+        "included_secondary": 40,
+        "overage_per_secondary": 6
+      },
+      {
+        "name": "Business",
+        "base_per_unit": 700,
+        "included_secondary": 150,
+        "overage_per_secondary": 4
+      },
+      {
+        "name": "Enterprise",
+        "base_per_unit": 900,
+        "included_secondary": 250,
+        "overage_per_secondary": 4,
+        "platform_fee": 40000,
+        "add_ons": {
+          "streaming": 8000,
+          "custom_code": 15000
+        }
+      }
+    ],
+    "discount_bands": [
+      {
+        "min_units": 3,
+        "rate": 0.1
+      },
+      {
+        "min_units": 5,
+        "rate": 0.25
+      },
+      {
+        "min_units": 10,
+        "rate": 0.4
+      }
+    ],
+    "max_price_share": 0.5
+  },
+  "deal": {
+    "tier": "Business",
+    "secondary": 180,
+    "add_ons": []
+  },
+  "buyer": {
+    "new_units": 3,
+    "existing_units": 0,
+    "hours_to_build_unit": 120,
+    "api_calls_per_month": 25000000,
+    "issues_per_million_calls": 4,
+    "hours_per_issue": 1.0,
+    "users": 40000,
+    "user_growth_per_month": 0.02,
+    "onboarding_hours_per_new_user": 0.04,
+    "spec_changes_per_year": 4,
+    "hours_per_spec_change_per_unit": 12,
+    "cost_per_hour": 150,
+    "months": 36,
+    "discount_rate_per_month": 0.01,
+    "extra_user_growth_per_month": 0.01,
+    "revenue_per_call": 0.01,
+    "calls_per_user_per_month": 625
+  }
+}

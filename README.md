@@ -1,0 +1,213 @@
+# Pricing the work in a unit the buyer can check
+
+[![CI](https://github.com/smquadrat/unit-pricing-model/actions/workflows/ci.yml/badge.svg)](https://github.com/smquadrat/unit-pricing-model/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-6E675E.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.10%2B%20model%20%C2%B7%203.11%2B%20app-3E6B73.svg)
+
+I built this model to price a product on a unit of work the buyer already counts and to check that price against savings the buyer can verify. It follows the structure of a pricing model I built as a consultant to Stainless, an SDK generator that charged per SDK. Stainless's sales team used that model in customer conversations. Every price and input here is synthetic.
+
+A buyer or seller can change most inputs in the Streamlit app, in a scenario file or from the command line. The model then rebuilds the quote, reruns the value check and flags a price that takes too large a share of what the buyer saves.
+
+I also used the model to illustrate the choice of unit on 1,000 synthetic buyers, each priced three ways that raise the same total revenue. The population is built on the premise the essay argues, that a buyer's savings come from the work done for it and not from its headcount. The results show how pricing behaves under that premise and how the way the buyers were drawn shapes it. They cannot test the premise itself:
+
+- **Per-SDK pricing left 30.5% of buyers out of line with their savings. Seats left 41.3%** when engineering headcount follows API traffic at a correlation of 0.6. Out of line means paying more than double the share of savings the median buyer pays or less than half of it.
+- **Seats caught up once that correlation reached 0.8** (0.8 or 0.9 across 50 random seeds).
+- **A traffic layer cut the out-of-line share to 21.4%.** It raises 30% of revenue, with the per-SDK quote scaled to the other 70%. Support work is 68% of the hours the base buyer saves. That work scales with API traffic, which the SDK count tracks only weakly in this population.
+- **The ranking can flip.** If endpoints did not follow API scale, seats would leave fewer buyers out of line at 0.6. Replacing a fifth of each buyer's value with a term that scales with team size makes the two tie. [What tilts the result](#what-tilts-the-result) has each case.
+
+![How the model works: a seller's price book and the buyer's own inputs produce a quote and a value check, the price check compares them and the buyer receives a summary whose numbers are checked against the model](docs/diagrams/overview.png)
+
+It goes with my essay [When AI does the work, price the work](https://smquadrat.github.io/writing/). My [inference-cost pricing model](https://github.com/smquadrat/inference-cost-pricing-model) covers the other limit on price: what an AI product costs to serve.
+
+## What it does
+
+- **Builds a quote in seven steps:** base price per unit by tier, overage on a second unit, times the number of units, minus a volume discount, times 12 months, plus a platform fee, plus add-ons. The overage allowance is either per unit (endpoints, which every SDK covers) or pooled (pages).
+- **Runs a value check** on the hours the buyer's own staff would otherwise spend, keeps assumed revenue apart and flags a price above a set share of verifiable yearly savings.
+- **Illustrates the choice of unit** against seat pricing on synthetic buyers and reruns the value check as if the buyer's engineers used AI coding tools.
+- **Checks a buyer summary** by listing any number in it that matches no model output.
+
+It covers three synthetic products: an SDK generator priced per SDK, a document extraction API priced per document type with a pooled page allowance and an AI support agent priced per resolution.
+
+## Use your own numbers
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+The sidebar holds the deal (tier, endpoints and add-ons), the buyer's inputs and the AI coding setting. The number of SDKs or document types always comes from the buyer's inputs, as do a document buyer's pages, so the quote and the value check describe the same buyer. The AI coding setting is saved in the downloaded scenario file and stated in the buyer summary. The seller's price book, with add-on prices and discount bands, is in an expander below. A strip above the tabs shows the annual quote, verifiable savings, the quote's share of them and the highest price that passes. The sidebar inputs can be downloaded as a scenario file.
+
+From the command line, `--set` changes one input for a run without editing the file:
+
+```bash
+python -m unitpricing value --scenario document_api --set buyer.straight_through_rate=0.85
+python -m unitpricing quote --tier Enterprise --add-on streaming
+python -m unitpricing check --set price_book.tiers.1.base_per_unit=900
+python -m unitpricing compare --link 0.4 --probes
+python -m unitpricing summary --set 'ai_coding={"study":"metr_2025","applies_to":"all"}'
+```
+
+`python -m unitpricing --help` lists every command. To start from your own figures, copy a file in `scenarios/` and pass its path to `--scenario`. Inputs are checked when they load. A negative or missing number, a share above 100%, a cost per hour of zero or a tier the price book does not offer stops the run with a message that names the field.
+
+## Results on the synthetic examples
+
+### SDK generator
+
+A buyer adds three SDKs for an API with 180 endpoints.
+
+| Tier | Annual quote | Share of verifiable yearly savings |
+| --- | --- | --- |
+| Starter | $31,104 | 8.0% |
+| Business | $26,568 | 6.8% |
+| Enterprise, no add-ons | $69,160 | 17.8% |
+
+Starter costs more than Business here because its endpoint allowance is small, so overage on 140 extra endpoints outweighs its lower base price. Every tier passes the 50% price check, which allows up to $193,981 a year. The check compares the annual quote with average yearly savings, undiscounted, because the quote is paid every year. Present value is reported for the buyer's three-year case.
+
+![The Enterprise quote built step by step, from $900 per SDK a month to $93,160 a year with the streaming add-on](docs/diagrams/quote_steps.png)
+
+Hours the buyer would not spend over 36 months:
+
+| Work | Hours | Share |
+| --- | --- | --- |
+| Building the SDKs | 360 | 4.6% |
+| Handling support issues | 5,303 | 68.3% |
+| Onboarding new users | 1,664 | 21.4% |
+| Updating SDKs after API changes | 432 | 5.6% |
+
+These hours are worth $963,907 in present value at $150 an hour. Assumed revenue from faster growth comes to $2,349,550. That is more than twice as much, but it rests on a growth assumption the buyer has to accept. Moving cost per hour by 25% moves savings by 25%. Moving API traffic, the support issue rate or hours per issue by 25% moves them by about 17%. Building the SDKs barely registers.
+
+The essay quotes a different split: about 1% building, 1% updating, 57% support issues and 41% onboarding. It comes from the example inputs in the original Stainless workbook, which differ from the synthetic inputs here.
+
+**If the buyer's engineers use AI coding tools.** Building is under 5% of the hours, so speeding up only the build leaves the savings almost unchanged. If the same effect also applies to support issues and API updates, the result depends on which study you believe. Onboarding new developer users is mostly not coding work, so it is left alone.
+
+| Study | Effect on task time | Savings kept, build only | Savings kept, build, support and API updates |
+| --- | --- | --- | --- |
+| GitHub Copilot experiment, 2023 | 55.8% less time | 97% | 56% |
+| Google experiment, 2024 | about 21% less time | 99% | 83% |
+| METR experiment, 2025 | 19% more time | 101% | 115% |
+
+### Document extraction API
+
+A buyer processes 60,000 pages a month across four document types. In the synthetic pilot, 70% of pages need no one to touch them.
+
+| | Hours over 36 months |
+| --- | --- |
+| Keying pages in by hand | 95,970 |
+| Less reviewing flagged pages | 10,797 |
+| Less setting up document types | 160 |
+| Net hours saved | 85,014 |
+
+At $45 an hour that is $3,147,522 in present value. The Business quote of $108,000 a year is 8.5% of verifiable yearly savings. Here the verifiable case is far larger than the assumed one ($118,487), the reverse of the SDK example. A 25% change in minutes per page moves savings by about 28% either way. The same change in page volume or cost per hour moves them by 25%. The same change in the straight-through rate moves them by about 7%, so how long manual entry takes today matters more to this buyer than how good the extraction is.
+
+### AI support agent
+
+20,000 conversations a month, one person per 800 conversations, $100 a seat and $0.90 per resolution:
+
+![Seat revenue falls from $2,250 to $250 a month as the agent's resolution rate rises from 10% to 90%, while seats plus resolutions rises to $16,450](docs/diagrams/support_revenue.png)
+
+| Resolution rate | Seats needed | Seat pricing, monthly | Seats plus resolutions, monthly |
+| --- | --- | --- | --- |
+| 25% | 18.75 | $1,875 | $6,375 |
+| 40% | 15.00 | $1,500 | $8,700 |
+| 55% | 11.25 | $1,125 | $11,025 |
+| 70% | 7.50 | $750 | $13,350 |
+| 80% | 5.00 | $500 | $14,900 |
+
+Under seat pricing the vendor earns less as its agent does more of the work. A billed resolution can include a customer who left without confirming the answer helped. The example assumes 30% of billed resolutions are of that kind, so it reports confirmed resolutions as well.
+
+## How the seat comparison works
+
+`unitpricing/compare.py` draws 1,000 buyers around the SDK scenario's buyer from seed 42. One shared factor, the scale of the buyer's API, sets its traffic. Users, endpoints and the number of SDKs follow the same factor and also have noise of their own. Build hours, issue rates and API change rates vary on their own. The draws are listed in [METHODOLOGY.md](docs/METHODOLOGY.md).
+
+Each buyer is priced three ways that raise the same total revenue across the population. Seat pricing charges per engineer on the buyer's API team. Per-SDK pricing uses the cheapest tier for the buyer's SDKs and endpoints. The layered price takes 70% of the per-SDK quote and adds a charge per million API calls that raises the other 30%. Holding revenue fixed means the comparison is about who pays what, not about how much the vendor earns.
+
+![Out-of-line share by how closely headcount follows API traffic: seats fall from 55.1% at 0 to 18.5% at 1, per SDK stays at 30.5% and per SDK plus traffic at 21.4%](docs/diagrams/seats_vs_units.png)
+
+At a headcount correlation of 0.6:
+
+| | Out of line | Median price as a share of savings | Gini of those shares | Rank correlation of price with savings |
+| --- | --- | --- | --- | --- |
+| Per engineer seat | 41.3% | 7.0% | 0.426 | 0.55 |
+| Per SDK | 30.5% | 6.4% | 0.356 | 0.74 |
+| Per SDK plus traffic | 21.4% | 6.1% | 0.304 | 0.83 |
+
+Median shares differ even though total revenue is the same, because each scheme spreads that revenue differently across buyers. The Gini coefficient and the rank correlation need no threshold and rank the three the same way. Across 50 seeds at 0.6, seats left 36.9% to 44.7% of buyers out of line, per SDK 28.9% to 35.7% and per SDK plus traffic 19.8% to 25.9%. The price check itself flags almost no one at this revenue level (0.7% under seats, none under the other two), so it cannot show the spread.
+
+Per-SDK pricing misses for a reason the model makes visible. Support work scales with API traffic, which the number of SDKs follows only weakly. Buyers with heavy traffic for each SDK pay a small share of their savings and buyers with light traffic pay a large one (a rank correlation of -0.59 between traffic per SDK and price as a share of savings). A traffic layer fixes part of that. An SDK vendor cannot see a buyer's traffic, so in practice the layer would be a band the buyer reports.
+
+### What tilts the result
+
+Three choices in the synthetic population favor per-SDK pricing over seats:
+
+- The value check has no term for headcount, so seats follow value only through the assumed correlation between headcount and traffic.
+- Traffic has no noise of its own. It drives support work, most of the value, which helps the traffic layer most.
+- Endpoints follow API scale and feed per-SDK overage, which helps per-SDK pricing.
+
+Each row changes one assumption, at a headcount correlation of 0.6:
+
+| Change | Seats | Per SDK | Per SDK plus traffic | Seats catch up at |
+| --- | --- | --- | --- | --- |
+| As built | 41.3% | 30.5% | 21.4% | 0.8 |
+| Traffic gets noise of its own (0.35) | 43.8% | 33.9% | 23.2% | 0.9 |
+| Endpoints do not follow API scale | 41.3% | 45.0% | 32.9% | 0.6 |
+| SDK count follows API scale twice as closely | 43.3% | 26.5% | 17.9% | 1.0 |
+| Headcount varies half as much | 42.9% | 30.5% | 21.4% | never |
+| A fifth of value replaced by a team-size term | 23.0% | 23.0% | 14.1% | 0.6 |
+| Traffic layer raises 15% of revenue | 41.3% | 30.5% | 25.4% | 0.8 |
+| Traffic layer raises 50% of revenue | 41.3% | 30.5% | 15.9% | 0.8 |
+| Traffic reported in bands four times wide | 41.3% | 30.5% | 21.2% | 0.8 |
+| Every buyer on the Business tier | 41.3% | 33.6% | 23.7% | 0.8 |
+| Cost per hour varies by buyer (spread 0.25) | 42.4% | 33.6% | 24.5% | 0.9 |
+
+The team-size row replaces a fifth of each buyer's value with the average value scaled by the buyer's engineers. It adds no value on top. The traffic-noise row adds a random draw for each buyer, so its buyers differ from the base case. Every other row keeps the same buyers. Banding traffic barely changes the layered result, so a band the buyer reports would work about as well as exact traffic.
+
+`python -m unitpricing compare --probes --seeds 50` prints the sweep, the table at 0.6, the traffic correlation, the probes and the seed ranges. `tests/test_compare.py` pins those figures.
+
+## Limitations
+
+- All prices and buyer inputs are synthetic. The model shows how the mechanism works and says nothing about real prices, real savings or how real buyers would respond.
+- The seat comparison assumes savings come from the work and depends on how the synthetic buyers are drawn, as the table above shows. It illustrates a mechanism and is not evidence about real buyers.
+- Out of line uses thresholds I chose: double and half the median share. The Gini coefficient and rank correlation give threshold-free views.
+- Hours saved assume the buyer would otherwise do the work with its own staff at a fixed hourly cost.
+- The volume discount applies the highest band reached to the whole monthly amount. It is not a marginal discount.
+- The three AI studies measured different tasks and developers. Applying their effects to SDK work is an illustration, not an estimate.
+- The support example treats seats as proportional to conversations handled by people, which is simpler than real staffing.
+- The number check catches a wrong or invented figure. It does not catch a correct figure attached to the wrong claim, so a person still reads the summary.
+
+## Run it
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest                     # tests, including a smoke test of the app
+python scripts/run_examples.py       # every worked example above
+streamlit run app.py
+```
+
+The model itself needs only the Python standard library, from Python 3.10. The app needs Streamlit, Plotly and pandas on Python 3.11 or later. `python scripts/build_diagrams.py --png` redraws the diagrams from the model and `python scripts/build_sample_summary.py` rebuilds the [sample buyer summary](docs/sample_buyer_summary.pdf). Both need Playwright and Chrome.
+
+## Files
+
+```
+app.py                       Streamlit app
+scenarios/                   SDK generator, document API and support agent, as JSON
+unitpricing/quote.py         seven-step quote, discount bands, per-unit and pooled overage
+unitpricing/value.py         value checks for both buyers, price check, AI effects
+unitpricing/analysis.py      sensitivity and highest passing price
+unitpricing/compare.py       seats against per-SDK pricing, probes and seed ranges
+unitpricing/agent.py         support agent example
+unitpricing/summary.py       buyer summary and number check
+unitpricing/scenario.py      loading, input checks and --set overrides
+unitpricing/__main__.py      command line
+docs/                        methodology, assumptions, diagrams, sample buyer summary
+tests/                       tests that pin the figures in this README
+```
+
+## Sources
+
+- Peng and others, [The Impact of AI on Developer Productivity: Evidence from GitHub Copilot](https://arxiv.org/abs/2302.06590), 2023
+- Paradis and others, [How much does AI impact development speed?](https://arxiv.org/html/2410.12944v2), Google, 2024
+- Becker and others, [Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity](https://arxiv.org/abs/2507.09089), METR, 2025
+- Intercom, [Fin AI Agent outcomes](https://www.intercom.com/help/en/articles/8205718-fin-ai-agent-resolutions), for how assumed resolutions are counted
+
+Diagrams use [Newsreader](https://github.com/productiontype/Newsreader) under the SIL Open Font License. The code is under the MIT license.
