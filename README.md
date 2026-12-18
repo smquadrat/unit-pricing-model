@@ -8,7 +8,7 @@ I built this model to price a product on a unit of work the buyer already counts
 
 A buyer or seller can change most inputs in the Streamlit app, in a scenario file or from the command line. The model then rebuilds the quote, reruns the value check and flags a price that takes too large a share of what the buyer saves.
 
-I also used the model to illustrate the choice of unit on 1,000 synthetic buyers, each priced three ways that raise the same total revenue. The population is built on the premise the essay argues, that a buyer's savings come from the work done for it and not from its headcount. The results show how pricing behaves under that premise and how the way the buyers were drawn shapes it. They cannot test the premise itself:
+I also used the model to illustrate the choice of unit on 1,000 synthetic buyers, each priced three ways that raise the same total revenue. The population is built on the premise my essay argues, that a buyer's savings come from the work done for it and not from its headcount. The results show how pricing behaves under that premise and how the way the buyers were drawn shapes it. They cannot test the premise itself:
 
 - **Per-SDK pricing left 30.5% of buyers out of line with their savings. Seats left 41.3%** when engineering headcount follows API traffic at a correlation of 0.6. Out of line means paying more than double the share of savings the median buyer pays or less than half of it.
 - **Seats caught up once that correlation reached 0.8** (0.8 or 0.9 across 50 random seeds).
@@ -17,7 +17,7 @@ I also used the model to illustrate the choice of unit on 1,000 synthetic buyers
 
 ![How the model works: a seller's price book and the buyer's own inputs produce a quote and a value check, the price check compares them and the buyer receives a summary whose numbers are checked against the model](docs/diagrams/overview.png)
 
-It goes with my essay [When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/). My [inference-cost pricing model](https://github.com/smquadrat/inference-cost-pricing-model) covers the other limit on price: what an AI product costs to serve.
+The quote and the value check in my essay [When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/) come from this model. [A short summary of the model](https://sebastianquadrat.com/work/#unit-pricing) is on my website. My [inference-cost pricing model](https://github.com/smquadrat/inference-cost-pricing-model) covers the other limit on price: what an AI product costs to serve.
 
 ## What it does
 
