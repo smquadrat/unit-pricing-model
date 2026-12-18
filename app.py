@@ -89,6 +89,7 @@ st.title("Unit pricing and value check")
 st.caption("A seller's price book and a buyer's own inputs give a quote, a value check the buyer can verify "
            "and a price check. Every price and input starts from a synthetic scenario. Change them in the sidebar, "
            "where the AI coding setting and the seller's price book sit below the buyer's inputs.")
+st.caption("By Sebastian Quadrat · [Source on GitHub](https://github.com/smquadrat/unit-pricing-model) · [The essay this model supports](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/)")
 
 with st.sidebar:
     choice = st.radio("Scenario", list(SCENARIOS))

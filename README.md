@@ -1,5 +1,7 @@
 # Pricing the work in a unit the buyer can check
 
+**[Live app](https://unit-pricing-model.streamlit.app/)** · [Sample buyer summary (PDF)](docs/sample_buyer_summary.pdf) · [Essay: When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/)
+
 [![CI](https://github.com/smquadrat/unit-pricing-model/actions/workflows/ci.yml/badge.svg)](https://github.com/smquadrat/unit-pricing-model/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E675E.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.10%2B%20model%20%C2%B7%203.11%2B%20app-3E6B73.svg)
@@ -210,4 +212,6 @@ tests/                       tests that pin the figures in this README
 - Becker and others, [Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity](https://arxiv.org/abs/2507.09089), METR, 2025
 - Intercom, [Fin AI Agent outcomes](https://www.intercom.com/help/en/articles/8205718-fin-ai-agent-resolutions), for how assumed resolutions are counted
 
-Diagrams use [Newsreader](https://github.com/productiontype/Newsreader) under the SIL Open Font License. The code is under the MIT license.
+Diagrams use [Newsreader](https://github.com/productiontype/Newsreader) under the SIL Open Font License.
+
+Author: Sebastian Quadrat. License: MIT.
