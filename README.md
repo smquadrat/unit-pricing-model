@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E675E.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.10%2B%20model%20%C2%B7%203.11%2B%20app-3E6B73.svg)
 
-I built this model to price a product on a unit of work the buyer already counts and to check that price against savings the buyer can verify. It follows the structure of a pricing model I built as a consultant to Stainless, an SDK generator that charged per SDK. Stainless's sales team used that model in customer conversations. Every price and input here is synthetic.
+I built this model to price a product on a unit of work the buyer already counts and to check that price against savings the buyer can verify. It follows the general structure of a pricing and ROI framework I built for Stainless, rebuilt from scratch with synthetic products, tiers and inputs. Every price and input here is synthetic.
 
 A buyer or seller can change most inputs in the Streamlit app, in a scenario file or from the command line. The model then rebuilds the quote, reruns the value check and flags a price that takes too large a share of what the buyer saves.
 
