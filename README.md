@@ -4,16 +4,16 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E675E.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.10%2B%20model%20%C2%B7%203.11%2B%20app-3E6B73.svg)
 
-I built this model to price a product on a unit of work the buyer already counts and to check that price against savings the buyer can verify. It follows the general structure of a pricing and ROI framework I built for Stainless, rebuilt from scratch with synthetic products, tiers and inputs. Every price and input here is synthetic.
+I built this model to price a product on a unit of work the buyer already counts and to check that price against savings the buyer can verify. It follows the general structure of a quoting and ROI model I built for Stainless, rebuilt from scratch with synthetic products, tiers and inputs. Every price and input here is synthetic.
 
 A buyer or seller can change most inputs in the Streamlit app, in a scenario file or from the command line. The model then rebuilds the quote, reruns the value check and flags a price that takes too large a share of what the buyer saves.
 
 I also used the model to illustrate the choice of unit on 1,000 synthetic buyers, each priced three ways that raise the same total revenue. The population is built on the premise my essay argues, that a buyer's savings come from the work done for it and not from its headcount. The results show how pricing behaves under that premise and how the way the buyers were drawn shapes it. They cannot test the premise itself:
 
-- **Per-SDK pricing left 30.5% of buyers out of line with their savings. Seats left 41.3%** when engineering headcount follows API traffic at a correlation of 0.6. Out of line means paying more than double the share of savings the median buyer pays or less than half of it.
+- **Per-SDK pricing left 30.7% of buyers out of line with their savings. Seats left 41.3%** when engineering headcount follows API traffic at a correlation of 0.6. Out of line means paying more than double the share of savings the median buyer pays or less than half of it.
 - **Seats caught up once that correlation reached 0.8** (0.8 or 0.9 across 50 random seeds).
-- **A traffic layer cut the out-of-line share to 21.4%.** It raises 30% of revenue, with the per-SDK quote scaled to the other 70%. Support work is 68% of the hours the base buyer saves. That work scales with API traffic, which the SDK count tracks only weakly in this population.
-- **The ranking can flip.** If endpoints did not follow API scale, seats would leave fewer buyers out of line at 0.6. Replacing a fifth of each buyer's value with a term that scales with team size makes the two tie. [What tilts the result](#what-tilts-the-result) has each case.
+- **A traffic layer cut the out-of-line share to 21.7%.** It raises 30% of revenue, with the per-SDK quote scaled to the other 70%. Support work is 68% of the hours the base buyer saves. That work scales with API traffic, which the SDK count tracks only weakly in this population.
+- **The ranking can flip.** If endpoints did not follow API scale, seats would leave fewer buyers out of line at 0.6. Replacing a fifth of each buyer's value with a term that scales with team size brings the two almost level. [What tilts the result](#what-tilts-the-result) has each case.
 
 ![How the model works: a seller's price book and the buyer's own inputs produce a quote and a value check, the price check compares them and the buyer receives a summary whose numbers are checked against the model](docs/diagrams/overview.png)
 
@@ -76,8 +76,6 @@ Hours the buyer would not spend over 36 months:
 
 These hours are worth $963,907 in present value at $150 an hour. Assumed revenue from faster growth comes to $2,349,550. That is more than twice as much, but it rests on a growth assumption the buyer has to accept. Moving cost per hour by 25% moves savings by 25%. Moving API traffic, the support issue rate or hours per issue by 25% moves them by about 17%. Building the SDKs barely registers.
 
-The essay quotes a different split: about 1% building, 1% updating, 57% support issues and 41% onboarding. It comes from the example inputs in the original Stainless workbook, which differ from the synthetic inputs here.
-
 **If the buyer's engineers use AI coding tools.** Building is under 5% of the hours, so speeding up only the build leaves the savings almost unchanged. If the same effect also applies to support issues and API updates, the result depends on which study you believe. Onboarding new developer users is mostly not coding work, so it is left alone.
 
 | Study | Effect on task time | Savings kept, build only | Savings kept, build, support and API updates |
@@ -121,17 +119,17 @@ Under seat pricing the vendor earns less as its agent does more of the work. A b
 
 Each buyer is priced three ways that raise the same total revenue across the population. Seat pricing charges per engineer on the buyer's API team. Per-SDK pricing uses the cheapest tier for the buyer's SDKs and endpoints. The layered price takes 70% of the per-SDK quote and adds a charge per million API calls that raises the other 30%. Holding revenue fixed means the comparison is about who pays what, not about how much the vendor earns.
 
-![Out-of-line share by how closely headcount follows API traffic: seats fall from 55.1% at 0 to 18.5% at 1, per SDK stays at 30.5% and per SDK plus traffic at 21.4%](docs/diagrams/seats_vs_units.png)
+![Out-of-line share by how closely headcount follows API traffic: seats fall from 55.1% at 0 to 18.5% at 1, per SDK stays at 30.7% and per SDK plus traffic at 21.7%](docs/diagrams/seats_vs_units.png)
 
 At a headcount correlation of 0.6:
 
 | | Out of line | Median price as a share of savings | Gini of those shares | Rank correlation of price with savings |
 | --- | --- | --- | --- | --- |
-| Per engineer seat | 41.3% | 7.0% | 0.426 | 0.55 |
-| Per SDK | 30.5% | 6.4% | 0.356 | 0.74 |
-| Per SDK plus traffic | 21.4% | 6.1% | 0.304 | 0.83 |
+| Per engineer seat | 41.3% | 6.5% | 0.426 | 0.55 |
+| Per SDK | 30.7% | 6.0% | 0.357 | 0.74 |
+| Per SDK plus traffic | 21.7% | 5.6% | 0.304 | 0.83 |
 
-Median shares differ even though total revenue is the same, because each scheme spreads that revenue differently across buyers. The Gini coefficient and the rank correlation need no threshold and rank the three the same way. Across 50 seeds at 0.6, seats left 36.9% to 44.7% of buyers out of line, per SDK 28.9% to 35.7% and per SDK plus traffic 19.8% to 25.9%. The price check itself flags almost no one at this revenue level (0.7% under seats, none under the other two), so it cannot show the spread.
+Median shares differ even though total revenue is the same, because each scheme spreads that revenue differently across buyers. The Gini coefficient and the rank correlation need no threshold and rank the three the same way. Across 50 seeds at 0.6, seats left 36.9% to 44.7% of buyers out of line, per SDK 28.3% to 36.1% and per SDK plus traffic 19.6% to 26.0%. The price check itself flags almost no one at this revenue level (0.6% under seats, none under the other two), so it cannot show the spread.
 
 Per-SDK pricing misses for a reason the model makes visible. Support work scales with API traffic, which the number of SDKs follows only weakly. Buyers with heavy traffic for each SDK pay a small share of their savings and buyers with light traffic pay a large one (a rank correlation of -0.59 between traffic per SDK and price as a share of savings). A traffic layer fixes part of that. An SDK vendor cannot see a buyer's traffic, so in practice the layer would be a band the buyer reports.
 
@@ -147,17 +145,17 @@ Each row changes one assumption, at a headcount correlation of 0.6:
 
 | Change | Seats | Per SDK | Per SDK plus traffic | Seats catch up at |
 | --- | --- | --- | --- | --- |
-| As built | 41.3% | 30.5% | 21.4% | 0.8 |
-| Traffic gets noise of its own (0.35) | 43.8% | 33.9% | 23.2% | 0.9 |
-| Endpoints do not follow API scale | 41.3% | 45.0% | 32.9% | 0.6 |
-| SDK count follows API scale twice as closely | 43.3% | 26.5% | 17.9% | 1.0 |
-| Headcount varies half as much | 42.9% | 30.5% | 21.4% | never |
-| A fifth of value replaced by a team-size term | 23.0% | 23.0% | 14.1% | 0.6 |
-| Traffic layer raises 15% of revenue | 41.3% | 30.5% | 25.4% | 0.8 |
-| Traffic layer raises 50% of revenue | 41.3% | 30.5% | 15.9% | 0.8 |
-| Traffic reported in bands four times wide | 41.3% | 30.5% | 21.2% | 0.8 |
-| Every buyer on the Business tier | 41.3% | 33.6% | 23.7% | 0.8 |
-| Cost per hour varies by buyer (spread 0.25) | 42.4% | 33.6% | 24.5% | 0.9 |
+| As built | 41.3% | 30.7% | 21.7% | 0.8 |
+| Traffic gets noise of its own (0.35) | 43.8% | 34.2% | 22.8% | 0.9 |
+| Endpoints do not follow API scale | 41.3% | 44.3% | 32.7% | 0.6 |
+| SDK count follows API scale twice as closely | 43.3% | 25.5% | 18.3% | 1.0 |
+| Headcount varies half as much | 42.9% | 30.7% | 21.7% | never |
+| A fifth of value replaced by a team-size term | 23.0% | 22.6% | 13.3% | 0.8 |
+| Traffic layer raises 15% of revenue | 41.3% | 30.7% | 26.3% | 0.8 |
+| Traffic layer raises 50% of revenue | 41.3% | 30.7% | 16.5% | 0.8 |
+| Traffic reported in bands four times wide | 41.3% | 30.7% | 21.6% | 0.8 |
+| Every buyer on the Business tier | 41.3% | 34.0% | 23.6% | 0.8 |
+| Cost per hour varies by buyer (spread 0.25) | 42.4% | 34.3% | 24.6% | 0.9 |
 
 The team-size row replaces a fifth of each buyer's value with the average value scaled by the buyer's engineers. It adds no value on top. The traffic-noise row adds a random draw for each buyer, so its buyers differ from the base case. Every other row keeps the same buyers. Banding traffic barely changes the layered result, so a band the buyer reports would work about as well as exact traffic.
 

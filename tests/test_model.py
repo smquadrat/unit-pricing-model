@@ -30,7 +30,7 @@ def test_no_overage_within_allowance():
     assert q.lines[1].amount == q.lines[0].amount
 
 
-@pytest.mark.parametrize("units,rate", [(1, 0), (2, 0), (3, 0.10), (4, 0.10), (5, 0.25), (9, 0.25), (10, 0.40), (40, 0.40)])
+@pytest.mark.parametrize("units,rate", [(1, 0), (2, 0.10), (3, 0.10), (4, 0.25), (7, 0.25), (8, 0.40), (40, 0.40)])
 def test_discount_bands(units, rate):
     assert discount_rate(units, BANDS) == rate
 

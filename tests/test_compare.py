@@ -40,16 +40,16 @@ def test_readme_comparison_figures():
     runs = sweep(SDK)
     at = {r["headcount_link"]: r["schemes"] for r in runs}
     assert at[0.6]["seat"].out_of_line == pytest.approx(0.413, abs=0.0005)
-    assert at[0.6]["per_sdk"].out_of_line == pytest.approx(0.305, abs=0.0005)
-    assert at[0.6]["layered"].out_of_line == pytest.approx(0.214, abs=0.0005)
+    assert at[0.6]["per_sdk"].out_of_line == pytest.approx(0.307, abs=0.0005)
+    assert at[0.6]["layered"].out_of_line == pytest.approx(0.217, abs=0.0005)
     assert at[0.0]["seat"].out_of_line == pytest.approx(0.551, abs=0.0005)
     assert at[1.0]["seat"].out_of_line == pytest.approx(0.185, abs=0.0005)
     assert crossover(runs) == 0.8
     six = at[0.6]
-    assert [round(six[k].median_price_share, 3) for k in ("seat", "per_sdk", "layered")] == [0.070, 0.064, 0.061]
-    assert [round(six[k].gini, 3) for k in ("seat", "per_sdk", "layered")] == [0.426, 0.356, 0.304]
+    assert [round(six[k].median_price_share, 3) for k in ("seat", "per_sdk", "layered")] == [0.065, 0.060, 0.056]
+    assert [round(six[k].gini, 3) for k in ("seat", "per_sdk", "layered")] == [0.426, 0.357, 0.304]
     assert [round(six[k].rank_correlation, 2) for k in ("seat", "per_sdk", "layered")] == [0.55, 0.74, 0.83]
-    assert six["seat"].share_over_max == pytest.approx(0.007)
+    assert six["seat"].share_over_max == pytest.approx(0.006)
     assert six["per_sdk"].share_over_max == 0 and six["layered"].share_over_max == 0
 
 
@@ -60,17 +60,17 @@ def test_traffic_per_sdk_explains_the_miss():
 def test_probe_table():
     rows = {r["probe"]: r for r in probes(SDK)}
     expect = {
-        "As built": (0.413, 0.305, 0.214, 0.8),
-        "Traffic gets noise of its own (0.35)": (0.438, 0.339, 0.232, 0.9),
-        "Endpoints do not follow API scale": (0.413, 0.450, 0.329, 0.6),
-        "SDK count follows API scale twice as closely": (0.433, 0.265, 0.179, 1.0),
-        "Headcount varies half as much": (0.429, 0.305, 0.214, None),
-        "A fifth of value replaced by a team-size term": (0.230, 0.230, 0.141, 0.6),
-        "Traffic layer raises 15% of revenue": (0.413, 0.305, 0.254, 0.8),
-        "Traffic layer raises 50% of revenue": (0.413, 0.305, 0.159, 0.8),
-        "Traffic reported in bands four times wide": (0.413, 0.305, 0.212, 0.8),
-        "Every buyer on the Business tier": (0.413, 0.336, 0.237, 0.8),
-        "Cost per hour varies by buyer (spread 0.25)": (0.424, 0.336, 0.245, 0.9),
+        "As built": (0.413, 0.307, 0.217, 0.8),
+        "Traffic gets noise of its own (0.35)": (0.438, 0.342, 0.228, 0.9),
+        "Endpoints do not follow API scale": (0.413, 0.443, 0.327, 0.6),
+        "SDK count follows API scale twice as closely": (0.433, 0.255, 0.183, 1.0),
+        "Headcount varies half as much": (0.429, 0.307, 0.217, None),
+        "A fifth of value replaced by a team-size term": (0.230, 0.226, 0.133, 0.8),
+        "Traffic layer raises 15% of revenue": (0.413, 0.307, 0.263, 0.8),
+        "Traffic layer raises 50% of revenue": (0.413, 0.307, 0.165, 0.8),
+        "Traffic reported in bands four times wide": (0.413, 0.307, 0.216, 0.8),
+        "Every buyer on the Business tier": (0.413, 0.340, 0.236, 0.8),
+        "Cost per hour varies by buyer (spread 0.25)": (0.424, 0.343, 0.246, 0.9),
     }
     for name, (seat, sdk, layered, cross) in expect.items():
         r = rows[name]
@@ -81,7 +81,7 @@ def test_probe_table():
 def test_fifty_seed_ranges():
     sr = seed_ranges(SDK)
     rng = {k: (round(lo, 3), round(hi, 3)) for k, (lo, hi) in sr["out_of_line"].items()}
-    assert rng == {"seat": (0.369, 0.447), "per_sdk": (0.289, 0.357), "layered": (0.198, 0.259)}
+    assert rng == {"seat": (0.369, 0.447), "per_sdk": (0.283, 0.361), "layered": (0.196, 0.260)}
     assert set(sr["crossovers"]) == {0.8, 0.9}
 
 

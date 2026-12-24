@@ -1,6 +1,6 @@
 # Assumptions
 
-Every price and buyer input in `scenarios/` is synthetic. The structure of the SDK scenario follows a pricing model I built as a consultant to Stainless, but none of its prices or inputs come from Stainless. The only figures taken from published sources are the three AI coding effects.
+Every price and buyer input in `scenarios/` is synthetic. The SDK scenario draws on the general structure of a quoting and ROI model I built as a consultant to Stainless. None of its prices, fees, endpoint allowances, discount rates or discount thresholds come from Stainless. The only figures taken from published sources are the three AI coding effects.
 
 ## SDK generator (`scenarios/sdk_generator.json`)
 
@@ -11,7 +11,7 @@ Every price and buyer input in `scenarios/` is synthetic. The structure of the S
 | Overage per extra endpoint, per SDK | $6, $4, $4 a month | Synthetic |
 | Enterprise platform fee | $40,000 a year | Synthetic |
 | Enterprise add-ons per SDK | streaming $8,000, custom code $15,000 a year | Synthetic |
-| Volume discount | 10% from 3 SDKs, 25% from 5, 40% from 10 | Synthetic |
+| Volume discount | 10% from 2 SDKs, 25% from 4, 40% from 8 | Synthetic |
 | Price-check limit | 50% of verifiable yearly savings | My choice |
 | New SDKs | 3 | Synthetic |
 | Hours to build one SDK | 120 | Synthetic |

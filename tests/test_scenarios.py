@@ -49,7 +49,7 @@ def test_document_deal_takes_no_secondary():
 
 def test_duplicate_discount_bands_rejected():
     with pytest.raises(ScenarioError, match="same number of units"):
-        load_scenario("sdk_generator", ["price_book.discount_bands.1.min_units=3"])
+        load_scenario("sdk_generator", ["price_book.discount_bands.1.min_units=2"])
 
 
 def test_quote_follows_buyer_inputs():
