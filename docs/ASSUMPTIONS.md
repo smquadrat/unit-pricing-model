@@ -34,7 +34,7 @@ Every price and buyer input in `scenarios/` is synthetic. The SDK scenario draws
 | Overage per thousand pages | $200, $60, $50 | Synthetic |
 | Enterprise platform fee | $30,000 a year | Synthetic |
 | Enterprise add-ons per document type | private deployment $20,000, review queue $6,000 a year | Synthetic |
-| Volume discount | 10% from 3 document types, 20% from 5 | Synthetic |
+| Volume discount | 10% from 4 document types, 20% from 8 | Synthetic |
 | Document types | 4 | Synthetic |
 | Setup hours per document type | 40 | Synthetic |
 | Pages a month | 60,000 today, growing 1.5% a month | Synthetic |
