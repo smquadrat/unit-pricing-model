@@ -95,6 +95,8 @@ A buyer processes 60,000 pages a month across four document types. In the synthe
 | Less setting up document types | 160 |
 | Net hours saved | 85,014 |
 
+Rows are rounded, so they may not add up exactly.
+
 At $45 an hour that is $3,147,522 in present value. The Business quote of $108,000 a year is 8.5% of verifiable yearly savings. Here the verifiable case is far larger than the assumed one ($118,487), the reverse of the SDK example. A 25% change in minutes per page moves savings by about 28% either way. The same change in page volume or cost per hour moves them by 25%. The same change in the straight-through rate moves them by about 7%, so how long manual entry takes today matters more to this buyer than how good the extraction is.
 
 ### AI support agent
