@@ -99,14 +99,15 @@ def overview() -> str:
 
     # 1 Inputs
     column(64, "1", "Inputs")
-    card(64, 224, 270, 168, "Seller's price book", ["Tiers and allowances", "Discount bands", "Add-ons", "Price-check limit"])
+    card(64, 224, 270, 168, "Seller's price book", ["Tiers, fences, allowances", "Graduated discounts", "Add-ons",
+                                                         "Price rule"])
     card(64, 412, 270, 168, "Buyer's own inputs", ["Units it needs", "Hours its staff spend today",
                                                     "API traffic or page volume", "Cost per hour"])
     # 2 Calculations
     column(392, "2", "Calculate")
     b.append(box(392, 224, 330, 168))
     b.append(t(412, 258, "Quote in seven steps", 17, INK, 600))
-    steps = ["Base price per unit", "+ overage", "× units", "− volume discount", "× 12 months",
+    steps = ["Base price per unit", "× units", "− graduated discount", "+ overage", "× 12 months",
              "+ platform fee", "+ add-ons"]
     for i, s in enumerate(steps):
         col, row = divmod(i, 4)
@@ -114,7 +115,7 @@ def overview() -> str:
     b.append(box(392, 412, 330, 168))
     b.append(t(412, 446, "Value check", 17, INK, 600))
     b.append(t(412, 474, "Hours the buyer's staff would", 15, BODY))
-    b.append(t(412, 498, "otherwise spend, in present value", 15, BODY))
+    b.append(t(412, 498, "otherwise spend, on three bases", 15, BODY))
     b.append(box(412, 514, 290, 50, fill=PAPER, stroke=FAINT, dash="4 4"))
     b.append(t(428, 544, "Assumed revenue: kept apart", 15, MUTED, italic=True))
 
@@ -127,10 +128,10 @@ def overview() -> str:
     b.append(t(800, 258, "Price check", 17, INK, 600))
     b.append(t(920, 330, "Annual quote", 17, BODY, anchor="middle"))
     b.append(line(830, 346, 1010, 346, INK, 1.5))
-    b.append(t(920, 374, "Verifiable yearly savings", 17, BODY, anchor="middle"))
+    b.append(t(920, 374, "Modeled savings, same basis", 17, BODY, anchor="middle"))
     b.append(t(920, 438, "Flag above 50%", 26, ACCENT, 500, SERIF, anchor="middle"))
-    b.append(t(920, 470, "and show the highest", 15, MUTED, anchor="middle"))
-    b.append(t(920, 492, "price that passes", 15, MUTED, anchor="middle"))
+    b.append(t(920, 470, "and show the price", 15, MUTED, anchor="middle"))
+    b.append(t(920, 492, "the rule allows", 15, MUTED, anchor="middle"))
     b.append(link(730, 308, 772))
     b.append(link(730, 496, 772))
 
@@ -152,44 +153,47 @@ def overview() -> str:
 
 def quote_ledger() -> str:
     s = load_scenario("sdk_generator")
-    q = s.quote(tier="Enterprise", add_ons=("streaming",))
+    q = s.quote()
+    tier = s.price_book.tier(q.tier)
     b: list[str] = []
     header(b, "A quote built in seven steps",
-           f"Synthetic Enterprise quote: {q.units} SDKs, {q.secondary:,.0f} endpoints, streaming add-on")
-    ops = ["", "+", "×", "−", "×", "+", "+"]
-    labels = ["Base price per SDK", "Overage on endpoints past the allowance", "Number of SDKs",
-              "Volume discount", "Twelve months", "Platform fee", "Streaming add-on, per SDK"]
+           f"Synthetic {q.tier} quote: {q.units} SDKs, {q.secondary:,.0f} endpoints, no add-ons")
+    ops = ["", "×", "−", "+", "×", "+", "+"]
+    labels = ["Base price per SDK", "Number of SDKs", "Graduated volume discount, base only",
+              "Overage on endpoints past the allowance", "Twelve months", "Platform fee", "Add-ons"]
     y = 200
     b.append(t(900, y, "Change", 15, MUTED, 600, anchor="end"))
     b.append(t(1180, y, "Running total", 15, MUTED, 600, anchor="end"))
     prev = 0.0
-    for i, l in enumerate(q.lines):
+    for i, ln in enumerate(q.lines):
         if i in (0, 4):
             b.append(t(64, y + 30, "Monthly" if i == 0 else "Annual", 15, MUTED, 600))
             b.append(line(64, y + 42, 1336, y + 42))
             y += 82 if i == 0 else 76
-        if l.step == 3:
+        if ln.step == 2:
             change = f"× {q.units}"
-        elif l.step == 5:
+        elif ln.step == 5:
             change = "× 12"
-        elif l.step == 1:
-            change = f"${l.amount:,.0f}"
+        elif ln.step == 1:
+            change = f"${ln.amount:,.0f}"
         else:
-            d = l.amount - prev
+            d = ln.amount - prev
             change = f"{'+' if d >= 0 else '−'}${abs(d):,.0f}"
         last = i == len(q.lines) - 1
-        b.append(t(64, y, l.step, 17, ACCENT, 600))
+        b.append(t(64, y, ln.step, 17, ACCENT, 600))
         b.append(t(96, y, ops[i], 20, INK, 500, SERIF))
         b.append(t(124, y, labels[i], 18, BODY))
         b.append(t(900, y, change, 18, MUTED if change in ("+$0", "−$0") else BODY, anchor="end"))
-        b.append(t(1180, y, f"${l.amount:,.0f}", 18, ACCENT if last else INK, 600, anchor="end"))
-        prev = l.amount
+        b.append(t(1180, y, f"${ln.amount:,.0f}", 18, ACCENT if last else INK, 600, anchor="end"))
+        prev = ln.amount
         y += 44
     b.append(line(64, y - 14, 1336, y - 14, INK, 1.2))
     b.append(t(124, y + 22, "Annual quote", 19, INK, 600))
     b.append(t(1180, y + 22, f"${q.annual:,.0f}", 24, ACCENT, 600, anchor="end"))
-    b.append(t(124, y + 60, "No overage here: 180 endpoints fit inside the Enterprise allowance of 250.", 15, MUTED,
-               italic=True, font=SERIF))
+    extra = q.secondary - tier.included_secondary
+    b.append(t(124, y + 60, f"{q.tier} covers {tier.included_secondary:,.0f} endpoints per SDK, so {extra:,.0f} extra "
+               f"endpoints cost ${tier.overage_per_secondary:,.0f} each per SDK a month. Basic is cheaper but stops at "
+               "2 SDKs.", 15, MUTED, italic=True, font=SERIF))
     return svg(1400, y + 96, b)
 
 
@@ -306,7 +310,7 @@ def social_preview() -> str:
     b.append(t(80, 214, "Unit pricing and value check", 64, INK, 500, SERIF))
     b.append(t(80, 272, "Price the work in a unit the buyer counts, then let the buyer check it.", 28, MUTED,
                400, SERIF, italic=True))
-    items = ["Quote in seven steps", "Value check the buyer can verify", "Seats against per-SDK pricing",
+    items = ["Quote in seven steps", "Value check on modeled savings", "Seats against per-SDK pricing",
              "Streamlit app for your own inputs"]
     for i, s in enumerate(items):
         y = 372 + i * 50

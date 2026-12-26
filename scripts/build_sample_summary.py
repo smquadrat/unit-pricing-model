@@ -12,10 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from unitpricing.analysis import INPUT_LABELS, NOT_VERIFIABLE, break_even, sensitivity  # noqa: E402
+from unitpricing.analysis import ASSUMED_ONLY, INPUT_LABELS, break_even, sensitivity  # noqa: E402
 from unitpricing.scenario import load_scenario  # noqa: E402
 from unitpricing.summary import check_numbers, summary  # noqa: E402
-from unitpricing.value import LABELS  # noqa: E402
+from unitpricing.value import BASES, BASIS_PHRASES, LABELS, price_test  # noqa: E402
 
 ASSUMED = {
     "extra_user_growth_per_month": "Extra user growth a month",
@@ -51,22 +51,22 @@ def html(key: str = "sdk_generator") -> str:
     swings = sensitivity(s.buyer)[:3]
     inputs = "".join(
         f"<tr><td>{escape(INPUT_LABELS.get(f, f))}</td><td class=n>{fmt_input(f, getattr(s.buyer, f))}</td></tr>"
-        for f in s.buyer.__dataclass_fields__ if f not in NOT_VERIFIABLE)
+        for f in s.buyer.__dataclass_fields__ if f not in ASSUMED_ONLY)
     step_rows, prev = [], 0.0
-    for l in q.lines:
-        if l.step == 3:
+    for ln in q.lines:
+        if ln.step == 2:
             change = f"× {q.units}"
-        elif l.step == 5:
+        elif ln.step == 5:
             change = "× 12"
-        elif l.step == 1:
-            change = money(l.amount)
+        elif ln.step == 1:
+            change = money(ln.amount)
         else:
-            d = l.amount - prev
+            d = ln.amount - prev
             change = f"{'+' if d >= 0 else '−'}{money(abs(d))}"
-        label = l.label.replace(" (monthly)", "").replace(" (annual quote)", "").replace(" per unit", "")
-        step_rows.append(f"<tr><td class=k>{l.step}</td><td>{escape(label)}</td><td class=n>{change}</td>"
-                         f"<td class=n>{money(l.amount)}</td></tr>")
-        prev = l.amount
+        label = ln.label.replace(" (monthly)", "").replace(" (annual quote)", "").replace(" per unit", "")
+        step_rows.append(f"<tr><td class=k>{ln.step}</td><td>{escape(label)}</td><td class=n>{change}</td>"
+                         f"<td class=n>{money(ln.amount)}</td></tr>")
+        prev = ln.amount
     steps = ("<tr><td></td><td class=h></td><td class='n h'>Change</td><td class='n h'>Running total</td></tr>"
              + "".join(step_rows))
     tier = s.price_book.tier(q.tier)
@@ -86,8 +86,11 @@ def html(key: str = "sdk_generator") -> str:
                      for k, h in v.offsets.items())
     names = [w.label[0].lower() + w.label[1:] if not w.label.startswith("API") else w.label for w in swings]
     confirm = escape(", ".join(names[:-1]) + " and " + names[-1])
-    share = q.annual / v.annual_verifiable
-    status = "passes" if share <= be["max_share"] else "is flagged"
+    tests = {b: price_test(q.annual, v, b, be["max_share"]) for b in BASES}
+    first = tests["first_year"]
+    status = "passes" if first["passes"] else "fails"
+    others = " and ".join(f"{t['share']:.1%} of {BASIS_PHRASES[b]}" for b, t in tests.items() if b != "first_year")
+    check = "every number above matches a model output" if not bad else "numbers that match no model output: " + ", ".join(bad)
     face = "".join(
         f"@font-face{{font-family:Newsreader;font-weight:{w};font-style:{st};"
         f"src:url('{(FONTS / f'newsreader-latin-{w}-{st}.woff2').as_uri()}')}}"
@@ -99,34 +102,36 @@ body {{ font-family: Inter, Helvetica, Arial, sans-serif; color: #1D1B18; font-s
 h1 {{ font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 22pt; margin: 0; }}
 .sub {{ font-family: Newsreader, Georgia, serif; font-style: italic; color: #6E675E; font-size: 12pt; margin: 4px 0 12px; }}
 hr {{ border: 0; border-top: 1.2px solid #1D1B18; margin: 0 0 14px; }}
-h2 {{ font-size: 9.5pt; font-weight: 600; margin: 12px 0 4px; color: #B1221A; }}
+h2 {{ font-size: 9.5pt; font-weight: 600; margin: 12px 0 4px; color: #121417; }}
 table {{ border-collapse: collapse; width: 100%; }}
 td {{ padding: 2px 0; border-bottom: 1px solid #E6E0D6; vertical-align: top; }}
 td.n {{ text-align: right; font-variant-numeric: tabular-nums; padding-left: 14px; }}
 td.k {{ width: 18px; color: #6E675E; }}
 td.h {{ color: #6E675E; font-size: 8.5pt; }}
 .cols {{ display: flex; gap: 28px; }} .cols > div {{ flex: 1; }}
-.box {{ background: #F4F0E8; padding: 10px 12px; margin-top: 8px; }}
+.box {{ background: #f4f5f6; padding: 10px 12px; margin-top: 8px; }}
 .note {{ color: #6E675E; font-size: 8.5pt; }}
 </style></head><body>
 <h1>Value check for your team</h1>
-<div class="sub">{escape(s.name)}: {q.units} {escape(s.units.primary_plural)} on the {escape(q.tier)} tier. Synthetic example.</div>
+<div class="sub">{escape(s.name)}: {q.units} {escape(s.units.primary_plural)} on the {escape(q.tier)} tier.
+Synthetic example.</div>
 <hr>
-<div class="box">{escape(text)}<br><span class="note">Number check: {"every number above matches a model output" if not bad else "numbers that match no model output: " + ", ".join(bad)}.</span></div>
+<div class="box">{escape(text)}<br><span class="note">Number check: {check}.</span></div>
 <div class="cols">
 <div><h2>Deal</h2><table>{deal}</table>
 <h2>Buyer inputs (synthetic example)</h2><table>{inputs}</table>
 <p class="note">Change any input and the figures here change with it. The three inputs that move your savings most
 are {confirm}, so those are worth checking first.</p>
-<h2>Assumed inputs, kept out of the price check</h2><table>{assumed}</table></div>
+<h2>Assumed inputs, kept out of the price rule</h2><table>{assumed}</table></div>
 <div><h2>How the price is built</h2><table>{steps}</table>
 <h2>Hours you would not spend over {s.buyer.months} months</h2><table>{hours}
 <tr><td><b>Net hours saved</b></td><td class=n><b>{v.net_hours:,.0f}</b></td><td></td></tr></table>
-<h2>Price check</h2>
-<p>The annual price is {share:.1%} of your average yearly verifiable savings ({money(v.annual_verifiable)}),
-so it {status} against the {be["max_share"]:.0%} limit. The highest price that passes is {money(be["ceiling"])} a year.</p>
+<h2>Price rule</h2>
+<p>The annual price is {first["share"]:.1%} of your first-year modeled savings ({money(first["savings"])}),
+so it {status} the {be["max_share"]:.0%} rule. On the other bases it is {others}. The rule allows
+{money(first["allowed_price"])} a year on first-year savings.</p>
 <p class="note">Assumed revenue from faster growth ({money(v.assumed_revenue_npv)} in present value) is not part of
-the price check, because it rests on growth you would have to accept on trust.</p>
+the price rule, because it rests on growth you would have to accept on trust.</p>
 </div></div>
 </body></html>"""
 

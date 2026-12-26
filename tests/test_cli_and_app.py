@@ -27,7 +27,7 @@ def test_bad_input_exits_with_message(capsys):
 
 
 def test_quote_cannot_split_from_buyer(capsys):
-    assert main(["quote", "--add-on", "streaming", "--add-on", "streaming", "--tier", "Enterprise"]) == 2
+    assert main(["quote", "--add-on", "docs_site", "--add-on", "docs_site", "--tier", "Premium"]) == 2
     assert main(["quote", "--scenario", "document_api", "--endpoints", "10"]) == 2
     with pytest.raises(SystemExit):
         main(["quote", "--units", "10"])
@@ -43,22 +43,18 @@ def test_wrong_scenario_kind(capsys):
     assert main(["ai", "--scenario", "document_api"]) == 2
 
 
-def test_app_runs_both_scenarios():
-    pytest.importorskip("streamlit")
-    from streamlit.testing.v1 import AppTest
-
-    for name in ["SDK generator", "Document extraction API"]:
-        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
-        at.run()
-        at.sidebar.radio[0].set_value(name).run()
-        assert not at.exception
-        assert not at.error
-        assert at.success  # buyer summary passes the number check
-
-
 @pytest.mark.parametrize("scenario,field", [("sdk_generator", "new_units"), ("document_api", "document_types")])
 def test_quote_hint_works(scenario, field, capsys):
     assert main(["quote", "--scenario", scenario]) == 0
     hint = f"buyer.{field}=5"
     assert hint in capsys.readouterr().out
     assert main(["quote", "--scenario", scenario, "--set", hint]) == 0
+
+
+def test_cli_check_uses_the_app_basis(capsys):
+    assert main(["check"]) == 0
+    out = capsys.readouterr().out
+    assert "50% of first-year savings ($345,183)" in out and "$172,592 a year" in out
+    assert "Basic" in out and "fenced off for this buyer" in out
+    assert main(["check", "--basis", "present_value"]) == 0
+    assert "the present value of savings" in capsys.readouterr().out

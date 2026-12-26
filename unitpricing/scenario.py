@@ -29,10 +29,12 @@ SHARES = {
     "discount_rate_per_month", "page_growth_per_month", "straight_through_rate", "assumed_share",
 }
 # Fields that must be at least 1.
-AT_LEAST_ONE = {"min_units", "months", "document_types",
+AT_LEAST_ONE = {"min_units", "document_types",
                 "conversations_per_month", "conversations_per_agent_per_month"}
 # Fields that must be above 0: with no cost per hour there are no savings to check a price against.
 POSITIVE = {"cost_per_hour"}
+# The value check needs at least a full first year, since the first-year basis is the default.
+AT_LEAST_TWELVE = {"months"}
 
 
 class ScenarioError(ValueError):
@@ -119,6 +121,15 @@ class Scenario:
     def value(self) -> ValueResult:
         return check_value(self.effective_buyer)
 
+    def fence(self, tier: str | None = None) -> str:
+        """Why the buyer cannot use the deal's tier (or the named one), or an empty string."""
+        t = self.price_book.tier(tier or self.deal.tier)
+        return t.fence(self.units_needed, self.secondary_used, self.units.primary_plural,
+                       self.units.secondary_plural)
+
+    def allowed_tiers(self) -> list[str]:
+        return [t.name for t in self.price_book.tiers if not self.fence(t.name)]
+
 
 # --------------------------------------------------------------------------- building and checking
 
@@ -138,6 +149,8 @@ def _check_number(path: str, name: str, value: Any, kind: type) -> float | int:
         raise ScenarioError(f"{path}: must be between 0 and 1 (a share, so 0.25 means 25%), got {value!r}")
     if name in AT_LEAST_ONE and value < 1:
         raise ScenarioError(f"{path}: must be at least 1, got {value!r}")
+    if name in AT_LEAST_TWELVE and (value < 12 or value % 12):
+        raise ScenarioError(f"{path}: must be whole years of at least 12 months (12, 24, 36), got {value!r}")
     if name in POSITIVE and value <= 0:
         raise ScenarioError(f"{path}: must be above 0, got {value!r}")
     if value < 0:
@@ -231,6 +244,9 @@ def from_dict(data: dict) -> Scenario:
     names = [t.name for t in tiers]
     if len(set(names)) != len(names):
         raise ScenarioError("price_book.tiers: tier names must be different")
+    if tiers[-1].max_units or tiers[-1].max_secondary:
+        raise ScenarioError(f"price_book.tiers: the last tier ({tiers[-1].name}) must have no fences, "
+                            "so every buyer has a tier")
     bands = tuple(_build(DiscountBand, b, f"price_book.discount_bands[{i}]")
                   for i, b in enumerate(pb.get("discount_bands", [])))
     share = _check_number("price_book.max_price_share", "max_price_share", pb.get("max_price_share", 0.5), float)
@@ -248,6 +264,13 @@ def from_dict(data: dict) -> Scenario:
         raise ScenarioError("deal.secondary: missing (the number of endpoints to quote)")
     if kind == "document" and deal.secondary is not None:
         raise ScenarioError("deal.secondary: pages come from buyer.pages_per_month, so leave this out")
+    if units.pooled:
+        top = max((b.rate for b in bands), default=0.0)
+        for i, t in enumerate(tiers):
+            if t.included_secondary * t.overage_per_secondary > t.base_per_unit * (1 - top) + 1e-9:
+                raise ScenarioError(
+                    f"price_book.tiers[{i}]: the allowance each {units.primary} brings is worth more at the "
+                    f"overage rate than the {units.primary} costs after discount, so adding one could lower the price")
     bands_seen = [b.min_units for b in bands]
     if len(set(bands_seen)) != len(bands_seen):
         raise ScenarioError("price_book.discount_bands: two bands start at the same number of units")

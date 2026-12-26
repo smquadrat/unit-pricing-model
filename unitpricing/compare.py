@@ -1,6 +1,6 @@
 """Seat pricing against per-SDK pricing on a population of synthetic buyers.
 
-Each buyer gets a verifiable value from the value check and a price under each
+Each buyer gets a modeled value from the value check and a price under each
 scheme. A price that follows value is easier to defend. The main measure is the
 share of buyers whose price is out of line: their price takes more than double
 the share of savings that the typical (median) buyer pays or less than half of it.
@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 from .quote import build_quote, cheapest_tier
 from .value import BuyerInputs, value_check
@@ -50,7 +51,13 @@ class SyntheticBuyer:
     engineers: float          # engineers on the buyer's API team, the seat count
     endpoints: int
     inputs: BuyerInputs
-    annual_verifiable: float  # from the value check
+    annual_modeled: float  # from the value check
+
+
+@lru_cache(maxsize=200_000)
+def _annual(inputs: BuyerInputs) -> float:
+    """Average yearly modeled savings. Cached: a sweep redraws the same buyers at every link."""
+    return value_check(inputs).annual_modeled
 
 
 def _clip(x: float, lo: float, hi: float) -> float:
@@ -97,12 +104,12 @@ def make_buyers(base: BuyerInputs, n: int = 1000, seed: int = 42, headcount_link
         )
         if pop.cost_sd:
             inputs = replace(inputs, cost_per_hour=base.cost_per_hour * math.exp(pop.cost_sd * cost_rng.gauss(0, 1)))
-        out.append(SyntheticBuyer(engineers, endpoints, inputs, value_check(inputs).annual_verifiable))
+        out.append(SyntheticBuyer(engineers, endpoints, inputs, _annual(inputs)))
     h = pop.headcount_value_share
     if h:
-        mean_v = sum(b.annual_verifiable for b in out) / n
+        mean_v = sum(b.annual_modeled for b in out) / n
         mean_e = sum(b.engineers for b in out) / n
-        out = [replace(b, annual_verifiable=(1 - h) * b.annual_verifiable + h * mean_v * b.engineers / mean_e)
+        out = [replace(b, annual_modeled=(1 - h) * b.annual_modeled + h * mean_v * b.engineers / mean_e)
                for b in out]
     return out
 
@@ -149,9 +156,9 @@ def gini(xs: list[float]) -> float:
 class SchemeResult:
     scheme: str
     prices: tuple[float, ...]
-    rank_correlation: float     # price against verifiable value
+    rank_correlation: float     # price against modeled value
     out_of_line: float          # buyers paying over double or under half the median share of savings
-    share_over_max: float       # buyers whose price takes more than max_share of verifiable savings
+    share_over_max: float       # buyers whose price takes more than max_share of modeled savings
     share_under_min: float      # buyers whose price takes less than min_share
     median_price_share: float
     gini: float                 # spread of price as a share of savings, no threshold
@@ -159,7 +166,7 @@ class SchemeResult:
 
 def score(name: str, prices: list[float], buyers: list[SyntheticBuyer],
           max_share: float, min_share: float) -> SchemeResult:
-    values = [b.annual_verifiable for b in buyers]
+    values = [b.annual_modeled for b in buyers]
     shares = [p / v for p, v in zip(prices, values)]
     n = len(buyers)
     mid = median(shares)
@@ -242,22 +249,27 @@ def traffic_per_sdk_link(scenario, **kw) -> float:
     """Rank correlation between traffic per SDK and per-SDK price as a share of savings."""
     r = compare(scenario, **kw)
     b = r["buyers"]
-    shares = [p / x.annual_verifiable for p, x in zip(r["schemes"]["per_sdk"].prices, b)]
+    shares = [p / x.annual_modeled for p, x in zip(r["schemes"]["per_sdk"].prices, b)]
     per_sdk_traffic = [x.inputs.api_calls_per_month / x.inputs.new_units for x in b]
     return spearman(per_sdk_traffic, shares)
 
 
 def seed_ranges(scenario, seeds: range = range(1, 51), link: float = 0.6, n: int = 1000) -> dict:
-    """Out-of-line ranges across seeds at one link and the crossover found for each seed."""
+    """Out-of-line ranges across seeds at one link, the crossover for each seed and how often the
+    ranking (traffic layer, then per SDK, then seats) holds within a seed."""
     ool: dict[str, list[float]] = {"seat": [], "per_sdk": [], "layered": []}
     crosses = []
+    ranked = 0
     for sd in seeds:
         runs = sweep(scenario, n=n, seed=sd)
         crosses.append(crossover(runs))
         at = next(r for r in runs if r["headcount_link"] == link)
+        x = {k: at["schemes"][k].out_of_line for k in ool}
         for k in ool:
-            ool[k].append(at["schemes"][k].out_of_line)
-    return {"out_of_line": {k: (min(v), max(v)) for k, v in ool.items()}, "crossovers": crosses}
+            ool[k].append(x[k])
+        ranked += x["layered"] < x["per_sdk"] < x["seat"]
+    return {"out_of_line": {k: (min(v), max(v)) for k, v in ool.items()}, "crossovers": crosses,
+            "seeds": len(seeds), "ranking_holds": ranked}
 
 
 @dataclass(frozen=True)
@@ -279,7 +291,7 @@ PROBES = [
     Probe("Traffic layer raises 15% of revenue", usage_share=0.15),
     Probe("Traffic layer raises 50% of revenue", usage_share=0.5),
     Probe("Traffic reported in bands four times wide", band_factor=4.0),
-    Probe("Every buyer on the Business tier", tier="Business"),
+    Probe("Every buyer on the Premium tier, which has no fences", tier="Premium"),
     Probe("Cost per hour varies by buyer (spread 0.25)", Population(cost_sd=0.25)),
 ]
 

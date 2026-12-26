@@ -1,18 +1,19 @@
 # Assumptions
 
-Every price and buyer input in `scenarios/` is synthetic. The SDK scenario draws on the general structure of a quoting and ROI model I built as a consultant to Stainless. None of its prices, fees, endpoint allowances, discount rates or discount thresholds come from Stainless. The only figures taken from published sources are the three AI coding effects.
+Every price and buyer input in `scenarios/` is synthetic. The SDK scenario draws on the general structure of a quoting and ROI model I built as a consultant to Stainless. None of its prices, fees, allowances, fences, add-ons, discount rates or discount thresholds come from Stainless. The tier names, structure and add-ons were chosen so the price book resembles no real one. The only figures taken from published sources are the three AI coding effects.
 
 ## SDK generator (`scenarios/sdk_generator.json`)
 
 | Input | Value | Source |
 | --- | --- | --- |
-| Tiers: Starter, Business, Enterprise | $120, $700, $900 per SDK a month | Synthetic |
-| Endpoints included per SDK | 40, 150, 250 | Synthetic |
-| Overage per extra endpoint, per SDK | $6, $4, $4 a month | Synthetic |
-| Enterprise platform fee | $40,000 a year | Synthetic |
-| Enterprise add-ons per SDK | streaming $8,000, custom code $15,000 a year | Synthetic |
-| Volume discount | 10% from 2 SDKs, 25% from 4, 40% from 8 | Synthetic |
-| Price-check limit | 50% of verifiable yearly savings | My choice |
+| Tiers: Basic, Standard, Premium | $300, $550, $1,000 per SDK a month | Synthetic |
+| Endpoints included per SDK | 60, 150, 400 | Synthetic |
+| Overage per extra endpoint, per SDK | $3, $2, $1 a month, never discounted | Synthetic |
+| Fences | Basic up to 2 SDKs and 120 endpoints, Standard up to 6 SDKs and 600 endpoints, Premium none | Synthetic |
+| Platform fee | none, $6,000, $18,000 a year | Synthetic |
+| Add-ons per SDK | docs site $3,000 (Standard) or $2,500 (Premium), private deployment $9,000 (Premium) a year | Synthetic |
+| Volume discount, graduated | 4% on the 2nd to 5th SDK, 10% on the 6th to 11th, 18% from the 12th, on the base price only | Synthetic |
+| Price rule | a quote may take up to 50% of modeled savings, first-year basis by default | My choice |
 | New SDKs | 3 | Synthetic |
 | Hours to build one SDK | 120 | Synthetic |
 | API calls a month | 25,000,000 | Synthetic |
@@ -29,12 +30,13 @@ Every price and buyer input in `scenarios/` is synthetic. The SDK scenario draws
 
 | Input | Value | Source |
 | --- | --- | --- |
-| Tiers: Starter, Business, Enterprise | $600, $2,500, $3,000 per document type a month | Synthetic |
-| Pages included per document type, pooled | 3,000, 25,000, 50,000 a month | Synthetic |
-| Overage per thousand pages | $200, $60, $50 | Synthetic |
-| Enterprise platform fee | $30,000 a year | Synthetic |
-| Enterprise add-ons per document type | private deployment $20,000, review queue $6,000 a year | Synthetic |
-| Volume discount | 10% from 4 document types, 20% from 8 | Synthetic |
+| Tiers: Basic, Standard, Premium | $400, $1,500, $2,400 per document type a month | Synthetic |
+| Pages included per document type, pooled | 5,000, 20,000, 50,000 a month | Synthetic |
+| Overage per thousand pages | $60, $40, $25, never discounted | Synthetic |
+| Fences | Basic up to 2 types and 20,000 pages a month, Standard up to 8 types and 200,000 pages, Premium none | Synthetic |
+| Platform fee | none, $5,000, $15,000 a year | Synthetic |
+| Add-ons per document type | review queue $4,000 (Standard) or $3,500 (Premium), private deployment $12,000 (Premium) a year | Synthetic |
+| Volume discount, graduated | 8% on the 4th to 7th type, 15% from the 8th, on the base price only | Synthetic |
 | Document types | 4 | Synthetic |
 | Setup hours per document type | 40 | Synthetic |
 | Pages a month | 60,000 today, growing 1.5% a month | Synthetic |

@@ -17,8 +17,22 @@ class Tier:
     base_per_unit: float          # monthly price per unit, before overage
     included_secondary: float     # secondary units included per primary unit
     overage_per_secondary: float  # monthly price per secondary unit beyond the allowance
-    platform_fee: float = 0.0     # annual flat fee (Enterprise only in the example)
+    platform_fee: float = 0.0     # annual flat fee for the account
     add_ons: dict[str, float] = field(default_factory=dict)  # annual price per primary unit
+    max_units: int = 0            # fence: most primary units the tier may buy (0 = no limit)
+    max_secondary: float = 0.0    # fence: most secondary units it may cover (0 = no limit)
+
+    def fence(self, units: int, secondary: float, unit_word: str = "units",
+              secondary_word: str = "secondary units") -> str:
+        """Why a buyer cannot use this tier, or an empty string when it can."""
+        if self.max_units and units > self.max_units:
+            return f"{self.name} allows up to {self.max_units} {unit_word}"
+        if self.max_secondary and secondary > self.max_secondary:
+            return f"{self.name} allows up to {self.max_secondary:,.4g} {secondary_word}"
+        return ""
+
+    def allows(self, units: int, secondary: float) -> bool:
+        return not self.fence(units, secondary)
 
 
 @dataclass(frozen=True)
@@ -47,12 +61,22 @@ class Quote:
 
 
 def discount_rate(units: int, bands: list[DiscountBand]) -> float:
-    """Highest band whose threshold the unit count reaches."""
+    """The band rate for the unit in this position: the highest band whose threshold it reaches."""
     rate = 0.0
     for band in sorted(bands, key=lambda b: b.min_units):
         if units >= band.min_units:
             rate = band.rate
     return rate
+
+
+def effective_discount(units: int, bands: list[DiscountBand]) -> float:
+    """Graduated volume discount across all units, as one rate.
+
+    Each unit gets the rate of the band its position falls in, as with tax brackets. So the third
+    SDK gets the 3+ rate and the first two keep list price. A graduated schedule has no cliff: adding
+    a unit always adds at least its base price less the top rate.
+    """
+    return sum(discount_rate(k, bands) for k in range(1, units + 1)) / units
 
 
 def overage_per_unit(tier: Tier, units: int, secondary: float, pooled: bool = False) -> float:
@@ -73,12 +97,14 @@ def build_quote(tier: Tier, units: int, secondary: float, bands: list[DiscountBa
     """Build an annual quote in seven steps.
 
     1. Base price per unit for the tier (monthly)
-    2. Plus overage for secondary units beyond the tier's allowance (monthly, per unit)
-    3. Times the number of units
-    4. Minus the volume discount for that number of units
+    2. Times the number of units
+    3. Minus the volume discount for that number of units, on the base price only
+    4. Plus overage for secondary units beyond the tier's allowance (monthly, never discounted)
     5. Times 12 months
     6. Plus the platform fee
     7. Plus add-ons, each priced per unit per year
+
+    The discount is graduated and stays off overage, so adding a unit can never lower the quote.
     """
     if units < 1:
         raise ValueError("a quote needs at least one unit")
@@ -91,14 +117,13 @@ def build_quote(tier: Tier, units: int, secondary: float, bands: list[DiscountBa
         raise ValueError(f"{tier.name} does not offer: {', '.join(unknown)}")
 
     lines = []
-    per_unit = tier.base_per_unit
-    lines.append(QuoteLine(1, "Base price per unit (monthly)", per_unit))
-    per_unit += overage_per_unit(tier, units, secondary, pooled)
-    lines.append(QuoteLine(2, "Plus overage per unit (monthly)", per_unit))
-    monthly = per_unit * units
-    lines.append(QuoteLine(3, "Times number of units (monthly)", monthly))
-    monthly *= 1 - discount_rate(units, bands)
-    lines.append(QuoteLine(4, "Minus volume discount (monthly)", monthly))
+    lines.append(QuoteLine(1, "Base price per unit (monthly)", tier.base_per_unit))
+    monthly = tier.base_per_unit * units
+    lines.append(QuoteLine(2, "Times number of units (monthly)", monthly))
+    monthly *= 1 - effective_discount(units, bands)
+    lines.append(QuoteLine(3, "Minus graduated volume discount on the base (monthly)", monthly))
+    monthly += overage_per_unit(tier, units, secondary, pooled) * units
+    lines.append(QuoteLine(4, "Plus overage, not discounted (monthly)", monthly))
     annual = monthly * 12
     lines.append(QuoteLine(5, "Times 12 months", annual))
     annual += tier.platform_fee
@@ -110,6 +135,10 @@ def build_quote(tier: Tier, units: int, secondary: float, bands: list[DiscountBa
 
 def cheapest_tier(tiers: list[Tier], units: int, secondary: float,
                   bands: list[DiscountBand], pooled: bool = False) -> Quote:
-    """The lowest annual quote across tiers, without add-ons."""
-    quotes = [build_quote(t, units, secondary, bands, pooled=pooled) for t in tiers]
+    """The lowest annual quote across the tiers the buyer may use, without add-ons.
+
+    The last tier has no fences (the scenario loader checks this), so every buyer has one.
+    """
+    allowed = [t for t in tiers if t.allows(units, secondary)] or [tiers[-1]]
+    quotes = [build_quote(t, units, secondary, bands, pooled=pooled) for t in allowed]
     return min(quotes, key=lambda q: q.annual)

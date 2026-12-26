@@ -19,7 +19,9 @@ def test_all_scenarios_load():
     ("buyer.new_units=2.5", "must be a whole number"),
     ("buyer.cost_per_hour=\"lots\"", "must be a number"),
     ("deal.tier=Gold", "no tier named 'Gold'"),
-    ("deal.add_ons=[\"streaming\"]", "Business does not offer 'streaming'"),
+    ("deal.add_ons=[\"private_deployment\"]", "Standard does not offer 'private_deployment'"),
+    ("buyer.months=18", "whole years"),
+    ("price_book.tiers.2.max_units=10", "must have no fences"),
     ("buyer.colour=1", "unknown field 'colour'"),
     ("price_book.tiers.0.base_per_unit=-1", "price_book.tiers[0].base_per_unit"),
     ("price_book.max_price_share=0", "must be above 0"),
@@ -33,13 +35,13 @@ def test_bad_inputs_name_the_field(override, message):
     ("buyer.cost_per_hour=NaN", "must be a finite number"),
     ("buyer.users=Infinity", "must be a finite number"),
     ("buyer.cost_per_hour=0", "must be above 0"),
-    ('deal.add_ons=["streaming","streaming"]', "more than once"),
+    ('deal.add_ons=["docs_site","docs_site"]', "more than once"),
     ("deal.secondary=null", "deal.secondary: missing"),
 ])
 def test_more_bad_inputs(override, message):
     with pytest.raises(ScenarioError, match=message):
-        load_scenario("sdk_generator", [override] if "streaming" not in override
-                      else ["deal.tier=Enterprise", override])
+        load_scenario("sdk_generator", [override] if "docs_site" not in override
+                      else ["deal.tier=Premium", override])
 
 
 def test_document_deal_takes_no_secondary():
@@ -100,17 +102,23 @@ def test_pooled_overage_spreads_across_units():
     t = Tier("T", base_per_unit=100, included_secondary=10, overage_per_secondary=5)
     # 4 units share 40 included; 60 used means 20 extra at $5 = $100 a month, $25 per unit
     q = build_quote(t, 4, 60, [], pooled=True)
-    assert q.lines[1].amount == pytest.approx(125)
-    assert q.lines[2].amount == pytest.approx(500)
+    assert q.lines[3].amount - q.lines[2].amount == pytest.approx(100)
+    assert q.lines[3].amount == pytest.approx(500)
     # per unit: every unit pays on 50 extra
     q2 = build_quote(t, 4, 60, [], pooled=False)
-    assert q2.lines[1].amount == pytest.approx(350)
+    assert q2.lines[3].amount - q2.lines[2].amount == pytest.approx(1000)
 
 
 def test_document_quotes():
     s = load_scenario("document_api")
     quotes = {t.name: s.quote(tier=t.name, add_ons=()).annual for t in s.price_book.tiers}
-    assert quotes == pytest.approx({"Starter": 129_600, "Business": 108_000, "Enterprise": 159_600})
+    assert quotes == pytest.approx({"Basic": 47_616, "Standard": 75_560, "Premium": 127_896})
+    assert s.allowed_tiers() == ["Standard", "Premium"]
+
+
+def test_pooled_allowance_cannot_undercut_a_unit():
+    with pytest.raises(ScenarioError, match="adding one could lower the price"):
+        load_scenario("document_api", ["price_book.tiers.0.overage_per_secondary=90"])
 
 
 def test_ai_coding_validated_and_applied():

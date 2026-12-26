@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from unitpricing.__main__ import main  # noqa: E402
 
 RUNS = [
-    ["quote", "--scenario", "sdk_generator", "--tier", "Enterprise", "--add-on", "streaming"],
+    ["quote", "--scenario", "sdk_generator", "--tier", "Premium", "--add-on", "docs_site"],
     ["value", "--scenario", "sdk_generator"],
     ["check", "--scenario", "sdk_generator"],
     ["sensitivity", "--scenario", "sdk_generator"],

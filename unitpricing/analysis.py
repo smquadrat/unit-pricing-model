@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
 
-from .value import BuyerInputs, DocumentBuyer, check_value
+from .value import BuyerInputs, DocumentBuyer, check_value, savings
 
 # Inputs that only feed assumed revenue or set the horizon are left out of the sensitivity.
-NOT_VERIFIABLE = {"extra_user_growth_per_month", "revenue_per_call", "calls_per_user_per_month",
+ASSUMED_ONLY = {"extra_user_growth_per_month", "revenue_per_call", "calls_per_user_per_month",
                   "assumed_value_per_page", "months"}
 SHARE_FIELDS = {"user_growth_per_month", "page_growth_per_month", "straight_through_rate",
                 "discount_rate_per_month"}
@@ -51,7 +51,7 @@ class Swing:
 
     @property
     def low_change(self) -> float:
-        """Change in verifiable savings when the input moves down, as a share of the base."""
+        """Change in modeled savings when the input moves down, as a share of the base."""
         return (self.low_npv - self.base_npv) / self.base_npv if self.base_npv else 0.0
 
     @property
@@ -59,17 +59,22 @@ class Swing:
         return (self.high_npv - self.base_npv) / self.base_npv if self.base_npv else 0.0
 
 
-def sensitivity(buyer: BuyerInputs | DocumentBuyer, step: float = 0.25) -> list[Swing]:
-    """Move each verifiable input down and up by step (counts by one) and rerun the value check.
+def sensitivity(buyer: BuyerInputs | DocumentBuyer, step: float = 0.25, basis: str = "present_value") -> list[Swing]:
+    """Move each modeled input down and up by step (counts by one) and rerun the value check.
+
+    Savings are measured on one basis (present value by default; the app passes the chosen one).
 
     Returned widest swing first. Inputs at zero are skipped, since a percentage
     change leaves them at zero. A count that cannot go lower (one document type,
     one SDK with none already maintained) is moved up only.
     """
-    base = check_value(buyer).verifiable_npv
+    def total(b: BuyerInputs | DocumentBuyer) -> float:
+        return savings(check_value(b), basis)
+
+    base = total(buyer)
     out = []
     for f in fields(buyer):
-        if f.name in NOT_VERIFIABLE:
+        if f.name in ASSUMED_ONLY:
             continue
         x = getattr(buyer, f.name)
         if not x:
@@ -85,8 +90,8 @@ def sensitivity(buyer: BuyerInputs | DocumentBuyer, step: float = 0.25) -> list[
             lo, hi = x * (1 - step), x * (1 + step)
             if f.name in SHARE_FIELDS:
                 hi = min(hi, 1.0)
-        lo_npv = base if lo == x else check_value(replace(buyer, **{f.name: lo})).verifiable_npv
-        hi_npv = check_value(replace(buyer, **{f.name: hi})).verifiable_npv
+        lo_npv = base if lo == x else total(replace(buyer, **{f.name: lo}))
+        hi_npv = total(replace(buyer, **{f.name: hi}))
         out.append(Swing(f.name, INPUT_LABELS.get(f.name, f.name), lo, hi, lo_npv, hi_npv, base))
     return sorted(out, key=lambda s: s.width, reverse=True)
 
@@ -95,9 +100,10 @@ def break_even(scenario, max_share: float | None = None) -> dict:
     """The highest annual price that passes the price check and each tier's quote against it."""
     v = scenario.value()
     share = scenario.price_book.max_price_share if max_share is None else max_share
-    ceiling = max(0.0, v.annual_verifiable * share)
+    ceiling = max(0.0, v.annual_modeled * share)
     tiers = {}
     for t in scenario.price_book.tiers:
         q = scenario.quote(tier=t.name, add_ons=())
-        tiers[t.name] = {"annual": q.annual, "headroom": ceiling - q.annual, "passes": q.annual <= ceiling}
-    return {"ceiling": ceiling, "max_share": share, "annual_verifiable": v.annual_verifiable, "tiers": tiers}
+        tiers[t.name] = {"annual": q.annual, "headroom": ceiling - q.annual, "passes": q.annual <= ceiling,
+                         "allowed": not scenario.fence(t.name)}
+    return {"ceiling": ceiling, "max_share": share, "annual_modeled": v.annual_modeled, "tiers": tiers}

@@ -1,6 +1,6 @@
 [project]
 name = "unitpricing"
-version = "2.0.0"
+version = "3.0.0"
 description = "Unit-based pricing, a buyer value check and a price check, with synthetic scenarios"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -12,3 +12,10 @@ test = ["pytest>=8"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E741", "E402"]

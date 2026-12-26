@@ -1,7 +1,7 @@
 """Command line for the scenarios.
 
     python -m unitpricing list
-    python -m unitpricing quote --scenario sdk_generator --tier Enterprise --add-on streaming
+    python -m unitpricing quote --scenario sdk_generator --tier Premium --add-on docs_site
     python -m unitpricing value --set 'ai_coding={"study":"metr_2025","applies_to":"all"}'
     python -m unitpricing value --scenario document_api --set buyer.straight_through_rate=0.8
     python -m unitpricing check --scenario sdk_generator
@@ -20,11 +20,11 @@ import argparse
 import sys
 
 from .agent import path as support_path
-from .analysis import break_even, sensitivity
+from .analysis import sensitivity
 from .compare import LINKS, compare, crossover, probes, seed_ranges, sweep, traffic_per_sdk_link
 from .scenario import ScenarioError, load_all, load_scenario
 from .summary import check_numbers, summary
-from .value import AI_EFFECTS, AI_STUDY_LABELS, LABELS, value_check, with_ai_in_house
+from .value import AI_EFFECTS, AI_STUDY_LABELS, BASES, BASIS_PHRASES, LABELS, price_test, value_check, with_ai_in_house
 
 
 def money(x: float) -> str:
@@ -56,20 +56,26 @@ def cmd_quote(args) -> None:
     q = s.quote(args.tier, None, args.endpoints, add_ons)
     u = s.units
     print(f"{s.name}: {q.units} {u.primary_plural}, {q.secondary:,.4g} {u.secondary_plural}, {q.tier} tier")
-    print(f"  {'':<39} {'change':>12} {'running total':>14}")
+    print(f"  {'':<55} {'change':>12} {'running total':>14}")
     prev = 0.0
     for line in q.lines:
-        change = line.amount - prev if line.step not in (3, 5) else None
-        change_txt = "" if change is None else (money(change) if line.step == 1 else f"{'+' if change >= 0 else '-'}{money(abs(change))}")
-        if line.step == 3:
+        change = line.amount - prev if line.step not in (2, 5) else None
+        sign = "+" if change is not None and change >= 0 else "-"
+        change_txt = "" if change is None else (money(change) if line.step == 1 else f"{sign}{money(abs(change))}")
+        if line.step == 2:
             change_txt = f"x {q.units}"
         if line.step == 5:
             change_txt = "x 12"
-        print(f"  {line.step}. {line.label:<36} {change_txt:>12} {money(line.amount):>14}")
+        print(f"  {line.step}. {line.label:<52} {change_txt:>12} {money(line.amount):>14}")
         prev = line.amount
+    fence = s.fence(q.tier)
+    if fence:
+        print(f"\n  Not allowed for this buyer: {fence}.")
     print("\nAll tiers, no add-ons:")
     for t in s.price_book.tiers:
-        print(f"  {t.name:<12} {money(s.quote(t.name, None, args.endpoints, ()).annual):>12}")
+        why = s.fence(t.name)
+        note = f"  not allowed: {why}" if why else ""
+        print(f"  {t.name:<12} {money(s.quote(t.name, None, args.endpoints, ()).annual):>12}{note}")
     field = "document_types" if s.kind == "document" else "new_units"
     print(f"\nThe number of {u.primary_plural} comes from the buyer's inputs. Change it with --set, "
           f"for example --set buyer.{field}=5.")
@@ -83,8 +89,8 @@ def print_value(s, v) -> None:
     for cat, h in v.offsets.items():
         print(f"  less {LABELS[cat].lower():<29} {h:>10,.0f} hours")
     print(f"  {'Net hours saved':<34} {v.net_hours:>10,.0f} hours")
-    print(f"  Verifiable savings, present value  {money(v.verifiable_npv):>12}")
-    print(f"  Average a year, undiscounted       {money(v.annual_verifiable):>12}")
+    print(f"  Modeled savings, present value  {money(v.modeled_npv):>12}")
+    print(f"  Average a year, undiscounted       {money(v.annual_modeled):>12}")
     print(f"  Assumed value, present value       {money(v.assumed_revenue_npv):>12}  (kept apart)")
 
 
@@ -97,28 +103,30 @@ def cmd_value(args) -> None:
 def cmd_check(args) -> None:
     s = load_scenario(args.scenario, args.set)
     need(s)
-    be = break_even(s)
-    if be["annual_verifiable"] <= 0:
-        print("No verifiable savings with these inputs, so every price is flagged.")
+    v, rule, basis = s.value(), s.price_book.max_price_share, args.basis
+    first = price_test(s.quote().annual, v, basis, rule)
+    if not first["has_savings"]:
+        print("No modeled savings with these inputs, so every price fails the rule.")
         return
-    print(f"Price check: flag a price above {be['max_share']:.0%} of verifiable yearly savings "
-          f"({money(be['annual_verifiable'])})")
-    print(f"Highest passing price: {money(be['ceiling'])} a year\n")
-    for name, t in be["tiers"].items():
-        status = "passes" if t["passes"] else "FLAG"
-        print(f"  {name:<12} {money(t['annual']):>12}  {t['annual'] / be['annual_verifiable']:>6.1%} of savings"
-              f"  headroom {money(t['headroom']):>12}  {status}")
+    print(f"Price rule: a quote may take up to {rule:.0%} of {BASIS_PHRASES[basis]} ({money(first['savings'])})")
+    print(f"Highest price the rule allows: {money(first['allowed_price'])} a year\n")
+    for t in s.price_book.tiers:
+        annual = s.quote(t.name, add_ons=()).annual
+        r = price_test(annual, v, basis, rule)
+        status = ("passes" if r["passes"] else "FAILS") + ("" if not s.fence(t.name) else "  (fenced off for this buyer)")
+        print(f"  {t.name:<12} {money(annual):>12}  {r['share']:>6.1%} of savings"
+              f"  headroom {money(r['allowed_price'] - annual):>12}  {status}")
 
 
 def cmd_sensitivity(args) -> None:
     s = load_scenario(args.scenario, args.set)
     need(s)
     swings = sensitivity(s.buyer, args.step)
-    base = swings[0].base_npv if swings else s.value().verifiable_npv
+    base = swings[0].base_npv if swings else s.value().modeled_npv
     if base == 0:
-        print("Verifiable savings are zero with these inputs, so there is nothing to compare against.")
+        print("Modeled savings are zero with these inputs, so there is nothing to compare against.")
         return
-    print(f"Verifiable savings, present value: {money(base)}. Each input moved down and up by "
+    print(f"Modeled savings, present value: {money(base)}. Each input moved down and up by "
           f"{args.step:.0%} (counts by one), widest swing first:")
     print(f"  {'':<36} {'input lower':>12} {'input higher':>13}")
     for w in swings:
@@ -129,12 +137,12 @@ def cmd_sensitivity(args) -> None:
 def cmd_ai(args) -> None:
     s = load_scenario(args.scenario, args.set)
     need(s, "sdk")
-    base = value_check(s.buyer).verifiable_npv
-    print(f"If the buyer's engineers use AI coding tools (verifiable savings now {money(base)})")
+    base = value_check(s.buyer).modeled_npv
+    print(f"If the buyer's engineers use AI coding tools (modeled savings now {money(base)})")
     print(f"  {'Study':<34} {'effect':>8}  {'kept, build only':>17}  {'kept, wider case':>17}")
     for key, eff in AI_EFFECTS.items():
-        b = value_check(with_ai_in_house(s.buyer, eff, "build")).verifiable_npv
-        a = value_check(with_ai_in_house(s.buyer, eff, "all")).verifiable_npv
+        b = value_check(with_ai_in_house(s.buyer, eff, "build")).modeled_npv
+        a = value_check(with_ai_in_house(s.buyer, eff, "all")).modeled_npv
         print(f"  {AI_STUDY_LABELS[key]:<34} {eff:>+8.1%}  {b / base:>17.0%}  {a / base:>17.0%}")
     print("  The wider case also changes hours per support issue and per API change. Onboarding is left alone.")
 
@@ -237,6 +245,9 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--tier")
             p.add_argument("--endpoints", type=float, help="endpoints to quote (SDK scenarios)")
             p.add_argument("--add-on", action="append")
+        if name == "check":
+            p.add_argument("--basis", choices=BASES, default="first_year",
+                           help="savings basis for the price rule (default first_year, as in the app)")
         if name == "sensitivity":
             p.add_argument("--step", type=float, default=0.25)
         if name == "compare":

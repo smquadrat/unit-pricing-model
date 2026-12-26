@@ -12,47 +12,55 @@
   "price_book": {
     "tiers": [
       {
-        "name": "Starter",
-        "base_per_unit": 120,
-        "included_secondary": 40,
-        "overage_per_secondary": 6
+        "name": "Basic",
+        "base_per_unit": 300,
+        "included_secondary": 60,
+        "overage_per_secondary": 3,
+        "max_units": 2,
+        "max_secondary": 120
       },
       {
-        "name": "Business",
-        "base_per_unit": 700,
+        "name": "Standard",
+        "base_per_unit": 550,
         "included_secondary": 150,
-        "overage_per_secondary": 4
+        "overage_per_secondary": 2,
+        "platform_fee": 6000,
+        "add_ons": {
+          "docs_site": 3000
+        },
+        "max_units": 6,
+        "max_secondary": 600
       },
       {
-        "name": "Enterprise",
-        "base_per_unit": 900,
-        "included_secondary": 250,
-        "overage_per_secondary": 4,
-        "platform_fee": 40000,
+        "name": "Premium",
+        "base_per_unit": 1000,
+        "included_secondary": 400,
+        "overage_per_secondary": 1,
+        "platform_fee": 18000,
         "add_ons": {
-          "streaming": 8000,
-          "custom_code": 15000
+          "docs_site": 2500,
+          "private_deployment": 9000
         }
       }
     ],
     "discount_bands": [
       {
         "min_units": 2,
+        "rate": 0.04
+      },
+      {
+        "min_units": 6,
         "rate": 0.1
       },
       {
-        "min_units": 4,
-        "rate": 0.25
-      },
-      {
-        "min_units": 8,
-        "rate": 0.4
+        "min_units": 12,
+        "rate": 0.18
       }
     ],
     "max_price_share": 0.5
   },
   "deal": {
-    "tier": "Business",
+    "tier": "Standard",
     "secondary": 180,
     "add_ons": []
   },
