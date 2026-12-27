@@ -20,7 +20,6 @@ from unitpricing.narrative import (
     pct0,
     pct1,
     result_line,
-    try_this,
 )
 from unitpricing.scenario import from_dict, load_scenario, read_json
 from unitpricing.value import BASES, check_value, payment_factor, price_test, savings, savings_by_source
@@ -143,20 +142,7 @@ def test_no_savings():
     )
     _, _, line, flip = _copy(none)
     assert line.chip == "No modeled savings"
-    assert flip.startswith("Nearest flip: any modeled savings above zero")
-
-
-def test_try_this_states_its_effect():
-    q = SDK.quote()
-    tt = try_this(SDK, q, "first_year", 0.5, {"issues": 4.0})
-    assert tt.field == "issues" and tt.value == 2.0
-    after = check_value(replace(SDK.buyer, issues_per_million_calls=2.0))
-    assert money(savings(after, "first_year")) in tt.explains
-    assert pct1(price_test(q.annual, after, "first_year", 0.5)["share"]) in tt.explains
-    td = try_this(DOC, DOC.quote(), "first_year", 0.5, {})
-    assert td.field == "stp" and td.value == 40
-    low = load_scenario("document_api", ["buyer.straight_through_rate=0.3"])
-    assert try_this(low, low.quote(), "first_year", 0.5, {}).value == 90
+    assert flip.startswith("Nearest flip: modeled savings would have to reach $")
 
 
 def test_generated_copy_follows_voice_rules():
@@ -169,8 +155,7 @@ def test_generated_copy_follows_voice_rules():
     for s in cases:
         for basis in BASES:
             q, v, line, flip = _copy(s, basis)
-            tt = try_this(s, q, basis, s.price_book.max_price_share, {})
-            for text in (line.sentence, line.detail, flip, tt.label, tt.explains):
+            for text in (line.sentence, line.detail, flip):
                 assert "—" not in text and ";" not in text, text
                 assert ", and " not in text and ", or " not in text, text
                 assert "?" not in text and "'" not in text, text

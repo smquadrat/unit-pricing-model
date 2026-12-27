@@ -77,6 +77,11 @@ st.set_page_config(page_title=APP_NAME, layout="wide")
 st.html(T.CSS)
 
 
+def plural(n: int, unit: Any) -> str:
+    """The unit name for a count: 1 SDK, 3 SDKs."""
+    return unit.primary if n == 1 else unit.primary_plural
+
+
 def tier_limits(t: Any, unit: Any) -> str:
     """The fences of one tier in words, so every limit a buyer can hit is on screen."""
     parts = []
@@ -228,7 +233,7 @@ with tabs[0]:
     )
     if s.kind == "sdk":
         derived = (
-            f"{s.units_needed} SDKs, each covering the API’s {s.secondary_used:,.4g} endpoints. "
+            f"{s.units_needed} {plural(s.units_needed, s.units)}, each covering the API’s {s.secondary_used:,.4g} endpoints. "
             f"Tiers this buyer may use: {', '.join(s.allowed_tiers())}."
         )
     else:
@@ -257,7 +262,7 @@ with tabs[0]:
         st.html(
             T.kpi_grid(
                 [
-                    ("Annual quote", dollars(q.annual), f"{q.units} {unit.primary_plural} on {q.tier}", bool(fence)),
+                    ("Annual quote", dollars(q.annual), f"{q.units} {plural(q.units, unit)} on {q.tier}", bool(fence)),
                     ("Modeled savings", money(test["savings"]), hours_note, False),
                     (
                         "Quote as a share",
@@ -561,7 +566,7 @@ with tabs[2]:
             if ev["isolation_max_change"] < 0.005
             else f"assumed revenue moved modeled savings by at most ${ev['isolation_max_change']:,.2f}"
         )
-        st.markdown(f"#### The quote: {q.units} {unit.primary_plural} on {q.tier}, in seven steps")
+        st.markdown(f"#### The quote: {q.units} {plural(q.units, unit)} on {q.tier}, in seven steps")
         rows, prev = [], 0.0
         for ln in q.lines:
             if ln.step == 2:
@@ -583,7 +588,7 @@ with tabs[2]:
             over = max(0.0, s.secondary_used - pool)
             allowance = (
                 f"{q.tier} includes {tier.included_secondary:,.4g} {unit.secondary_plural} per {unit.primary}, pooled: "
-                f"{pool:,.4g} {unit.secondary_plural} for {q.units} {unit.primary_plural}"
+                f"{pool:,.4g} {unit.secondary_plural} for {q.units} {plural(q.units, unit)}"
                 + (
                     f", so {over:,.4g} more {unit.secondary_plural} are billed as overage."
                     if over > 0
@@ -593,7 +598,7 @@ with tabs[2]:
         else:
             over = max(0.0, s.secondary_used - tier.included_secondary)
             allowance = f"{q.tier} includes {tier.included_secondary:,.4g} {unit.secondary_plural} per {unit.primary}" + (
-                f". The API has {s.secondary_used:,.4g}, so each of the {q.units} {unit.primary_plural} carries "
+                f". The API has {s.secondary_used:,.4g}, so each of the {q.units} {plural(q.units, unit)} carries "
                 f"{over:,.4g} extra at {dollars(tier.overage_per_secondary)} per {unit.secondary} a month."
                 if over > 0
                 else ", which covers this API."
@@ -650,8 +655,8 @@ with tabs[2]:
             f"On {ce['sdk_buyers'] + ce['document_buyers']:,.0f} random synthetic buyers and {ce['quotes']:,.0f} random "
             f"quotes, {iso}, every quote "
             f"matched a plain-arithmetic recomputation, no buyer was offered a tier its fences exclude "
-            f"({ev['fence_violations']} cases) and adding a unit or an endpoint never lowered a quote. That tests the "
-            "code, not whether these savings hold for a real buyer. The full audit, the probes behind the seat "
+            f"({ev['fence_violations']} cases) and adding a unit, an endpoint or a page never lowered a quote. That tests the "
+            "code. It cannot show whether these savings hold for a real buyer. The full audit, the probes behind the seat "
             f"comparison and the AI-coding rerun are in the [README]({README})."
         )
         st.markdown("#### Where the model stops")

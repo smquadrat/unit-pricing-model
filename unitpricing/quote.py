@@ -123,7 +123,7 @@ def build_quote(tier: Tier, units: int, secondary: float, bands: list[DiscountBa
     monthly *= 1 - effective_discount(units, bands)
     lines.append(QuoteLine(3, "Minus graduated volume discount on the base (monthly)", monthly))
     monthly += overage_per_unit(tier, units, secondary, pooled) * units
-    lines.append(QuoteLine(4, "Plus overage, not discounted (monthly)", monthly))
+    lines.append(QuoteLine(4, "Plus overage, never discounted (monthly)", monthly))
     annual = monthly * 12
     lines.append(QuoteLine(5, "Times 12 months", annual))
     annual += tier.platform_fee

@@ -1,14 +1,14 @@
-"""Generated copy for the app: the result line, the nearest flip, Try this and the evidence figures.
+"""Generated copy for the app: the result line, the nearest flip and the evidence figures.
 
 Every number in these strings comes from the model results passed in. Tests check each figure
 against the model, check that the copy changes with the inputs and check the voice rules.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from .value import BASES, BASIS_PHRASES, ValueResult, check_value, price_test, savings, savings_by_source
+from .value import BASES, BASIS_PHRASES, ValueResult, price_test
 
 LOW_SHARE = 0.15  # under this, the result also says the price may be too low or the savings too generous
 
@@ -71,7 +71,7 @@ def _other_bases(annual: float, v: ValueResult, basis: str, rule: float) -> str:
 
 def result_line(s, quote, v: ValueResult, basis: str, rule: float) -> ResultLine:
     """The first-screen sentence for the current inputs."""
-    unit = s.units.primary_plural
+    unit = s.units.primary_plural if s.units_needed != 1 else s.units.primary
     fence = s.fence(quote.tier)
     if fence:
         allowed = s.allowed_tiers()
@@ -98,7 +98,7 @@ def result_line(s, quote, v: ValueResult, basis: str, rule: float) -> ResultLine
         return ResultLine(
             chip="Over the rule",
             tone="breach",
-            sentence=(f"The quote takes {pct1(share)} of {phrase}, over the {pct0(rule)} rule. The rule allows "
+            sentence=(f"The quote takes {_over(share, rule)} of {phrase}, over the {pct0(rule)} rule. The rule allows "
                       f"{dollars(t['allowed_price'])} a year on this basis."),
             detail=detail,
         )
@@ -130,6 +130,12 @@ def result_line(s, quote, v: ValueResult, basis: str, rule: float) -> ResultLine
     )
 
 
+def _over(share: float, rule: float) -> str:
+    """Share over the rule, with two decimals when one decimal would read as exactly the rule."""
+    shown = pct1(share)
+    return shown if shown != pct1(rule) else f"{share * 100:.2f}%"
+
+
 def flip_savings(annual: float, v: ValueResult, basis: str, rule: float) -> tuple[float, float] | None:
     """Savings on this basis at which the quote meets the rule, and the change from today as a share."""
     t = price_test(annual, v, basis, rule)
@@ -144,60 +150,14 @@ def flip_line(s, quote, v: ValueResult, basis: str, rule: float) -> str:
         return "Nearest flip: none until the tier changes. Every test below uses the tier as chosen."
     f = flip_savings(quote.annual, v, basis, rule)
     if f is None:
-        return "Nearest flip: any modeled savings above zero, which needs more hours saved or a higher staff cost."
+        needed = price_test(quote.annual, v, basis, rule)["quote_on_basis"] / rule
+        return f"Nearest flip: modeled savings would have to reach {money(needed)} before this quote passes the rule."
     needed, change = f
     if change <= 0:
         return (f"Nearest flip: modeled savings would have to fall {pct0(-change)}, to {money(needed)}, before "
                 "this quote reaches the rule.")
     return (f"Nearest flip: modeled savings would have to rise {pct0(change)}, to {money(needed)}, before this "
             "quote passes the rule.")
-
-
-@dataclass(frozen=True)
-class TryThis:
-    label: str
-    field: str         # registry key of the bench input it changes
-    value: float       # the value it sets, in the field's own units
-    explains: str
-
-
-def try_this(s, quote, basis: str, rule: float, field_values: dict) -> TryThis:
-    """One change that shows the model pushing back, with its effect computed before it is applied."""
-    b = s.effective_buyer
-    v = check_value(b)
-    phrase = BASIS_PHRASES[basis]
-    if s.kind == "document":
-        if b.straight_through_rate > 0.4:
-            target, label = 0.40, "Try this: cut pages passing without review to 40%"
-        else:
-            target, label = 0.90, "Try this: raise pages passing without review to 90%"
-        after = check_value(replace(b, straight_through_rate=target))
-        t = price_test(quote.annual, after, basis, rule)
-        share = pct1(t["share"]) if t["has_savings"] else "no share"
-        return TryThis(label, "stp", round(target * 100),
-                       f"More pages need a person to check them, so {phrase} move from {money(savings(v, basis))} to "
-                       f"{money(savings(after, basis))} and the quote’s share becomes {share}.")
-    if b.issues_per_million_calls > 0:
-        target = b.issues_per_million_calls / 2
-        src = savings_by_source(v, basis)
-        support_share = src.get("maintenance", 0.0) / savings(v, basis) if savings(v, basis) else 0.0
-        after = check_value(replace(b, issues_per_million_calls=target))
-        t = price_test(quote.annual, after, basis, rule)
-        share = pct1(t["share"]) if t["has_savings"] else "no share"
-        return TryThis(
-            "Try this: halve support issues",
-            "issues",
-            round(field_values.get("issues", b.issues_per_million_calls) / 2, 2),
-            f"Support is {pct0(support_share)} of {phrase}, so halving issues per million calls moves savings from "
-            f"{money(savings(v, basis))} to {money(savings(after, basis))} and the quote’s share to {share}.",
-        )
-    target = b.cost_per_hour / 2
-    after = check_value(replace(b, cost_per_hour=target))
-    t = price_test(quote.annual, after, basis, rule)
-    share = pct1(t["share"]) if t["has_savings"] else "no share"
-    return TryThis("Try this: halve the staff cost an hour", "cost", round(target),
-                   f"Savings move from {money(savings(v, basis))} to {money(savings(after, basis))} and the quote’s "
-                   f"share to {share}.")
 
 
 def hours_on_basis(v: ValueResult, basis: str) -> float:
