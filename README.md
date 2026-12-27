@@ -1,6 +1,6 @@
 # Pricing the work in a unit the buyer can check
 
-**[Live app](https://unit-pricing-model.streamlit.app/)** · [Sample buyer summary (PDF)](docs/sample_buyer_summary.pdf) · [Essay: When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/)
+**[Interactive demo](https://unit-pricing-model.streamlit.app/)** · [Sample buyer summary (PDF)](docs/sample_buyer_summary.pdf) · [Essay: When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/)
 
 [![CI](https://github.com/smquadrat/unit-pricing-model/actions/workflows/ci.yml/badge.svg)](https://github.com/smquadrat/unit-pricing-model/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-6E675E.svg)](LICENSE)
@@ -25,8 +25,10 @@ The quote and the value check in my essay [When AI does the work, price the work
 
 [![The app’s first screen: the verdict, the evidence line, four numbers and savings by source against the quote](docs/app_first_screen.png)](https://unit-pricing-model.streamlit.app/)
 
-The first screen of the [live app](https://unit-pricing-model.streamlit.app/) at default settings (SDK generator,
-first-year basis). Every number is synthetic. The app may take a minute to wake if nobody has opened it recently.
+The first screen of the [interactive demo](https://unit-pricing-model.streamlit.app/) at default settings (SDK
+generator, first-year basis). The demo runs the model on one synthetic buyer at a time and includes the seat
+comparison. The probes, seed ranges and AI-coding reruns below run from the command line. Every number is
+synthetic. The demo may take a minute to wake if nobody has opened it recently.
 
 **What it aims to show.** When a product is priced per unit of work, the buyer still needs a reason to pay that
 price. The app checks one quote against the savings it would bring the buyer and shows which assumption those
