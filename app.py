@@ -445,8 +445,8 @@ with tabs[0]:
             )
         st.caption(
             f"Change in {phrase} ({money(base)} now) when each input is 10% lower or higher. Counts such as the number "
-            f"of {unit.primary_plural} move by one. Savings scale in proportion to the hours each input drives, so the "
-            f"ranking is the same at any step size.{chain_note}"
+            f"of {unit.primary_plural} move by one, a larger step than 10% when there are fewer than ten, so their bars "
+            f"run longer than a 10% change would.{chain_note}"
             + (f" {join_and(no_effect)} {'has' if len(no_effect) == 1 else 'have'} no effect on this basis." if no_effect else "")
         )
     st.html(T.note(NEXT_STEP[s.kind]))
