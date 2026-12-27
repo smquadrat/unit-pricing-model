@@ -108,3 +108,13 @@ def test_cost_probe_keeps_other_draws():
     b = make_buyers(SDK.buyer, n=20, seed=5, pop=Population(cost_sd=0.25))
     assert [x.inputs.api_calls_per_month for x in a] == [x.inputs.api_calls_per_month for x in b]
     assert [x.inputs.cost_per_hour for x in a] != [x.inputs.cost_per_hour for x in b]
+
+
+def test_probes_run_at_every_slider_value():
+    # The app's slider moves in 0.1 steps; the stored sweep has fewer points, so probes must not need an exact match.
+    from unitpricing.compare import probes
+
+    sc = SDK
+    for link in (0.1, 0.7):
+        rows = probes(sc, link=link, n=200)
+        assert len(rows) == 11 and all(0 <= r["seat"] <= 1 for r in rows)

@@ -8,7 +8,7 @@
 
 I built this model to price a product on a unit of work the buyer already counts and to check that price against savings modeled from inputs the buyer can check in its own records. It follows the general structure of a quoting and ROI model I built for Stainless, rebuilt from scratch with synthetic products, tiers and inputs. Every price and input here is synthetic. The price books are designed not to resemble any real one.
 
-A buyer or seller can change most inputs in the Streamlit app, in a scenario file or from the command line. The model then rebuilds the quote, reruns the value check on three bases (first year, average year and present value) and tests the quote against a rule: no more than half of modeled savings.
+A buyer or seller can change most inputs in the Streamlit app, in a scenario file or from the command line. The model then rebuilds the quote, reruns the value check on two bases (first year and present value) and tests the quote against a rule: no more than half of modeled savings by default (the rule is an input).
 
 I also used the model to illustrate the choice of unit on 1,000 synthetic buyers, each priced three ways that raise the same total revenue. The population is built on the premise my essay argues, that a buyer's savings come from the work done for it and not from its headcount. The results show how pricing behaves under that premise and how the way the buyers were drawn shapes it. They cannot test the premise itself:
 
@@ -20,6 +20,27 @@ I also used the model to illustrate the choice of unit on 1,000 synthetic buyers
 ![How the model works: a seller's price book and the buyer's own inputs produce a quote and a value check, the price check compares them and the buyer receives a summary whose numbers are checked against the model](docs/diagrams/overview.png)
 
 The quote and the value check in my essay [When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/) come from this model. [A short summary of the model](https://sebastianquadrat.com/work/#unit-pricing) is on my website. My [inference-cost pricing model](https://github.com/smquadrat/inference-cost-pricing-model) covers the other limit on price: what an AI product costs to serve.
+
+## The app
+
+[![The app's first screen: the verdict, the evidence line, four numbers and savings by source against the quote](docs/app_first_screen.png)](https://unit-pricing-model.streamlit.app/)
+
+The first screen of the [live app](https://unit-pricing-model.streamlit.app/) at default settings (SDK generator,
+first-year basis). Every number is synthetic. The app may take a minute to wake if nobody has opened it recently.
+
+**What it aims to show.** When a product is priced per unit of work, the buyer still needs a reason to pay that
+price. The app checks one quote against the savings it would bring the buyer and shows which assumption those
+savings rest on.
+
+**How to read it.** The verdict gives the share of modeled savings the quote takes against the rule, 50% by default,
+and the same share on the other basis. The line below it says the savings are modeled from the buyer's inputs and
+that support work carries 59% of them. The four numbers are the annual quote, modeled savings, the share and the
+highest price the rule allows. The chart sets the quote against savings by source. Further down, each input moves
+10% up and down, so the inputs worth checking first stand out.
+
+**Try this.** Switch the basis to present value. Set the tier to Basic and the app says Basic allows up to 2 SDKs, fewer than this buyer needs.
+Halve support issues per million calls and the share rises. On **Seats or units**, move the slider to see when seat
+pricing catches up. **Method** builds the quote in seven steps and lists every tier with its limits.
 
 ## Checks that do not depend on the sample buyers
 
@@ -40,7 +61,7 @@ The same properties hold on three other seeds. `tests/test_workbench.py` recompu
 ## What it does
 
 - **Builds a quote in seven steps:** base price per unit by tier, times the number of units, minus a graduated volume discount on the base, plus overage on a second unit (never discounted), times 12 months, plus a platform fee, plus add-ons. The overage allowance is either per unit (endpoints, which every SDK covers) or pooled (pages). Each tier has fences, the most units and endpoints or pages it may cover, so a heavy buyer cannot buy a light tier.
-- **Runs a value check** on the hours the buyer's own staff would otherwise spend, on three bases, keeps assumed revenue apart and tests the quote against a rule on the same basis. On present value, the yearly quote payments are discounted too.
+- **Runs a value check** on the hours the buyer's own staff would otherwise spend, on two bases, keeps assumed revenue apart and tests the quote against a rule on the same basis. On present value, the yearly quote payments are discounted too.
 - **Illustrates the choice of unit** against seat pricing on synthetic buyers and reruns the value check as if the buyer's engineers used AI coding tools.
 - **Checks a buyer summary** by listing any number in it that matches no model output.
 
@@ -53,7 +74,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The first screen gives the result for the current inputs, the nearest change that would flip it and a Try this button that shows where the model pushes back. Eight inputs sit beside a chart of savings against the quote. The savings basis switch sits under the title. Everything else, including the AI coding setting, the horizon, the rule and the assumed-revenue inputs, is in All assumptions. The product, the basis and the workbench inputs are saved in the page address, so a link reopens the same case. The number of SDKs or document types always comes from the buyer's inputs, as do a document buyer's pages, so the quote and the value check describe the same buyer.
+The app answers one question: what share of the buyer's savings does this quote take? The first screen gives the verdict and the nearest change that would flip it, an evidence line that says the buyer is synthetic and names the largest source of savings, four numbers, a chart of savings by source against the quote and which inputs move savings, each moved 10%. API calls, the support issue rate and hours per issue multiply into one support term, so they share one bar. Two bases are offered, first year and present value. Average year is still computed and appears in the tables below for reference. The Seats or units tab compares per-SDK pricing with seats on synthetic buyers, with one chart and one table. The Method tab holds the seven-step quote, every tier with its fence, the value-check formulas, the choices built in and where the model stops. The horizon, the rule and the assumed-revenue inputs are in All assumptions. Reset returns every input, the product and the basis to the first load. The number of SDKs or document types always comes from the buyer's inputs, as do a document buyer's pages, so the quote and the value check describe the same buyer. The AI-coding rerun, the probes behind the seat comparison and the AI support agent example stay in the command line and this README.
 
 From the command line, `--set` changes one input for a run without editing the file:
 
@@ -198,7 +219,7 @@ The team-size row replaces a fifth of each buyer's value with the average value 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest                     # 117 tests, including a headless run of the app
+python -m pytest                     # 118 tests, including headless runs of the app
 python scripts/run_examples.py       # every worked example above
 streamlit run app.py
 ```

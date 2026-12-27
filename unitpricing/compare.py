@@ -240,6 +240,13 @@ def crossover(results: list[dict]) -> float | None:
     return None
 
 
+def _at_link(runs: list[dict], link: float) -> dict | None:
+    """The sweep run at this correlation, if the sweep has one. The app's slider also stops between sweep points
+    (0.1, 0.3, 0.5, 0.7), so callers compute those directly instead of assuming a match."""
+    at = min(runs, key=lambda r: abs(r["headcount_link"] - link))
+    return at if abs(at["headcount_link"] - link) < 1e-6 else None
+
+
 def sweep(scenario, links: tuple[float, ...] = LINKS, **kw) -> list[dict]:
     """Run the comparison across values of headcount_link."""
     return [compare(scenario, headcount_link=h, **kw) for h in links]
@@ -263,7 +270,7 @@ def seed_ranges(scenario, seeds: range = range(1, 51), link: float = 0.6, n: int
     for sd in seeds:
         runs = sweep(scenario, n=n, seed=sd)
         crosses.append(crossover(runs))
-        at = next(r for r in runs if r["headcount_link"] == link)
+        at = _at_link(runs, link) or compare(scenario, seed=sd, n=n, headcount_link=link)
         x = {k: at["schemes"][k].out_of_line for k in ool}
         for k in ool:
             ool[k].append(x[k])
@@ -302,7 +309,8 @@ def probes(scenario, link: float = 0.6, seed: int = 42, n: int = 1000) -> list[d
     for p in PROBES:
         runs = sweep(scenario, seed=seed, n=n, pop=p.pop, usage_share=p.usage_share, tier=p.tier,
                      band_factor=p.band_factor)
-        at = next(r for r in runs if r["headcount_link"] == link)
+        at = _at_link(runs, link) or compare(scenario, seed=seed, n=n, headcount_link=link, pop=p.pop, usage_share=p.usage_share,
+                         tier=p.tier, band_factor=p.band_factor)
         rows.append({"probe": p.name, "crossover": crossover(runs),
                      **{k: at["schemes"][k].out_of_line for k in ("seat", "per_sdk", "layered")}})
     return rows

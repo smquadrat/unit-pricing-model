@@ -1,6 +1,6 @@
 [project]
 name = "unitpricing"
-version = "3.0.0"
+version = "3.1.0"
 description = "Unit-based pricing, a buyer value check and a price check, with synthetic scenarios"
 requires-python = ">=3.10"
 license = {text = "MIT"}

@@ -98,7 +98,10 @@ LABELS = {
 # at the monthly rate, month 0 undiscounted. The quote is compared on the same basis: the annual quote
 # for the first two, and the present value of one payment at the start of each year for the third.
 
-BASES = ("first_year", "average_year", "present_value")
+# The two bases a seller quotes against. Average year is still computed (annual_modeled, the README
+# tables) but is no longer offered as a basis: its shares sit within a point of first year's.
+BASES = ("first_year", "present_value")
+ALL_BASES = ("first_year", "average_year", "present_value")
 BASIS_LABELS = {"first_year": "First year", "average_year": "Average year", "present_value": "Present value"}
 BASIS_PHRASES = {"first_year": "first-year savings", "average_year": "average yearly savings",
                  "present_value": "the present value of savings"}
@@ -106,8 +109,8 @@ BASIS_PHRASES = {"first_year": "first-year savings", "average_year": "average ye
 
 def savings_by_source(r: ValueResult, basis: str) -> dict[str, float]:
     """Dollar savings by category on one basis. Offsets (review, setup) are negative."""
-    if basis not in BASES:
-        raise ValueError(f"basis must be one of {', '.join(BASES)}")
+    if basis not in ALL_BASES:
+        raise ValueError(f"basis must be one of {', '.join(ALL_BASES)}")
     out: dict[str, float] = {}
     for month, flow in enumerate(r.flows):
         if basis == "first_year" and month > 12:

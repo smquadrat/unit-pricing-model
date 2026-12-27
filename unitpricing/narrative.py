@@ -65,7 +65,8 @@ def _other_bases(annual: float, v: ValueResult, basis: str, rule: float) -> str:
             parts.append(f"{pct1(t['share'])} of {BASIS_PHRASES[b]}")
     if not parts:
         return ""
-    return f"On the other bases it takes {join_and(parts)}."
+    lead = "On the other basis" if len(others) == 1 else "On the other bases"
+    return f"{lead} it takes {join_and(parts)}."
 
 
 def result_line(s, quote, v: ValueResult, basis: str, rule: float) -> ResultLine:

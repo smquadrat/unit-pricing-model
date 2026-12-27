@@ -115,7 +115,7 @@ def overview() -> str:
     b.append(box(392, 412, 330, 168))
     b.append(t(412, 446, "Value check", 17, INK, 600))
     b.append(t(412, 474, "Hours the buyer's staff would", 15, BODY))
-    b.append(t(412, 498, "otherwise spend, on three bases", 15, BODY))
+    b.append(t(412, 498, "otherwise spend, on two bases", 15, BODY))
     b.append(box(412, 514, 290, 50, fill=PAPER, stroke=FAINT, dash="4 4"))
     b.append(t(428, 544, "Assumed revenue: kept apart", 15, MUTED, italic=True))
 

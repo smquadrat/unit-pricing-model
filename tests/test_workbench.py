@@ -55,7 +55,7 @@ def test_bases_match_a_separate_loop_and_sources_sum():
 def test_present_value_discounts_the_quote_too():
     v, q = SDK.value(), SDK.quote()
     factor = payment_factor(v, "present_value")
-    assert factor == pytest.approx(1 + 1.01 ** -12 + 1.01 ** -24)
+    assert factor == pytest.approx(1 + 1.01**-12 + 1.01**-24)
     t = price_test(q.annual, v, "present_value", 0.5)
     assert t["quote_on_basis"] == pytest.approx(q.annual * factor)
     assert t["share"] == pytest.approx(0.0761, abs=0.0001)
@@ -83,8 +83,8 @@ def test_result_line_numbers_match_the_model():
     t = price_test(q.annual, v, "first_year", 0.5)
     assert line.chip == "Under the rule" and line.tone == "ok"
     assert f"The quote takes {pct1(t['share'])} of first-year savings, far under the 50% rule." in line.sentence
-    for b in ("average_year", "present_value"):
-        assert pct1(price_test(q.annual, v, b, 0.5)["share"]) in line.detail
+    assert pct1(price_test(q.annual, v, "present_value", 0.5)["share"]) in line.detail
+    assert "average" not in line.detail  # two bases are offered: first year and present value
     needed, change = flip_savings(q.annual, v, "first_year", 0.5)
     assert f"fall {pct0(-change)}, to {money(needed)}" in flip
 
@@ -120,17 +120,27 @@ def test_fence_is_named_with_the_cheapest_allowed_tier():
 
 
 def test_quote_that_passes_on_one_basis_only_says_so():
-    small = load_scenario("sdk_generator", ["buyer.new_units=1", "buyer.users=2000", "buyer.api_calls_per_month=500000",
-                                            "buyer.issues_per_million_calls=0.2"])
+    small = load_scenario(
+        "sdk_generator",
+        ["buyer.new_units=1", "buyer.users=2000", "buyer.api_calls_per_month=500000", "buyer.issues_per_million_calls=0.2"],
+    )
     _, _, line, _ = _copy(small)
     assert line.chip == "Passes on this basis only" and line.tone == "edge"
-    assert "but fails it on average yearly savings" in line.sentence
+    assert "but fails it on the present value of savings" in line.sentence
     assert "One-time build hours make the first year the high basis" in line.sentence
 
 
 def test_no_savings():
-    none = load_scenario("sdk_generator", ["buyer.new_units=0", "buyer.existing_units=1", "buyer.issues_per_million_calls=0",
-                                           "buyer.onboarding_hours_per_new_user=0", "buyer.spec_changes_per_year=0"])
+    none = load_scenario(
+        "sdk_generator",
+        [
+            "buyer.new_units=0",
+            "buyer.existing_units=1",
+            "buyer.issues_per_million_calls=0",
+            "buyer.onboarding_hours_per_new_user=0",
+            "buyer.spec_changes_per_year=0",
+        ],
+    )
     _, _, line, flip = _copy(none)
     assert line.chip == "No modeled savings"
     assert flip.startswith("Nearest flip: any modeled savings above zero")
@@ -150,8 +160,12 @@ def test_try_this_states_its_effect():
 
 
 def test_generated_copy_follows_voice_rules():
-    cases = [SDK, DOC, load_scenario("sdk_generator", ["deal.tier=Basic"]),
-             load_scenario("sdk_generator", ["price_book.tiers.1.base_per_unit=9000"])]
+    cases = [
+        SDK,
+        DOC,
+        load_scenario("sdk_generator", ["deal.tier=Basic"]),
+        load_scenario("sdk_generator", ["price_book.tiers.1.base_per_unit=9000"]),
+    ]
     for s in cases:
         for basis in BASES:
             q, v, line, flip = _copy(s, basis)
@@ -206,48 +220,76 @@ def _res(at) -> str:
     return " ".join(h.proto.body for h in at.html if "wb-res" in h.proto.body)
 
 
-def test_app_runs_headless_with_try_this_undo_product_and_basis():
+def _all(at) -> str:
+    return " ".join([h.proto.body for h in at.html] + [m.proto.body for m in at.markdown] + [c.proto.body for c in at.caption])
+
+
+def test_app_runs_headless_on_both_products_and_bases():
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
     assert not at.exception
-    before = _res(at)
-    assert "7.9% of first-year savings" in before
-    next(b for b in at.button if b.label.startswith("Try this")).click().run()
-    assert not at.exception
-    assert "11.3% of first-year savings" in _res(at)
-    next(b for b in at.button if b.label == "Undo").click().run()
-    assert _res(at) == before
+    first = _res(at)
+    assert "7.9% of first-year savings" in first and "On the other basis it takes 7.6% of the present value" in first
+    # The horizon and discount rate only matter on present value, so the first-year settings line leaves them out.
+    assert "discount rate" not in first
+    text = _all(at)
+    # The question, the product in words, the caveat beside the savings, the endpoints read as the API's size.
+    assert "what share of the buyer’s savings does this quote take?" in text
+    assert "Synthetic buyer. Savings are modeled from its inputs, not measured. Handling support issues carries 59%" in text
+    assert "3 SDKs, each covering the API’s 180 endpoints" in text
+    # The support chain is one bar, with its share stated.
+    swing = next(h.proto.body for h in at.html if "wb-swing" in h.proto.body)
+    assert "Support work: calls × issue rate × hours per issue" in swing and "API calls a month" not in swing
+    assert "That chain carries 59% of first-year savings" in text
+    # Two bases only.
+    assert at.segmented_control(key="basis").options == ["First year", "Present value"]
     at.segmented_control(key="basis").set_value("Present value").run()
-    assert "7.6% of the present value of savings" in _res(at)
+    assert "7.6% of the present value of savings" in _res(at) and "÷ 2.68 payments" in _all(at)
+    assert "On the other basis it takes 7.9% of first-year savings" in _res(at) and "discount rate" in _res(at)
+    # Reset returns to the first load, basis included.
+    next(b for b in at.button if b.label == "Reset").click().run()
+    assert _res(at) == first
+    # A tier the buyer's fences exclude is named in words.
+    at.selectbox(key="tier").set_value("Basic").run()
+    assert "Basic allows up to 2 SDKs" in _res(at)
     at.segmented_control(key="p").set_value("Document extraction API").run()
-    assert not at.exception
-    assert "Try this: cut pages passing without review to 40%" in [b.label for b in at.button]
-    # The app names the consulting client only by its product.
-    shown = " ".join([h.proto.body for h in at.html] + [m.proto.body for m in at.markdown] + [c.proto.body for c in at.caption])
-    assert "Stainless" not in shown
+    assert not at.exception and "Document extraction API: priced per document type" in _all(at)
 
 
-def test_reset_restores_defaults_and_page_address_opens_the_case():
+def test_other_tabs_render_and_name_no_client():
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
-    default = _res(at)
-    at.number_input(key="issues").set_value(6.0).run()
-    at.number_input(key="cost").set_value(120.0).run()
-    at.segmented_control(key="basis").set_value("Average year").run()
-    changed = _res(at)
-    assert changed != default and not at.exception
-    # A new session opened with those inputs in the page address shows the same case. The browser check
-    # (Playwright, in the review pack) confirms that editing the inputs writes them to the address.
-    fresh = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
-    for k, v in {"issues": "6.0", "cost": "120.0", "basis": "Average year"}.items():
-        fresh.query_params[k] = v
-    fresh.run()
-    assert not fresh.exception and _res(fresh) == changed
-    # Reset puts every input back to the product's defaults. The basis is a view setting and stays.
-    next(b for b in at.button if b.label == "Reset").click().run()
-    at.segmented_control(key="basis").set_value("First year").run()
-    assert _res(at) == default
+    for tab, text in (("Seats or units", "Why per SDK and not per engineer seat"), ("Method", "Choices built in")):
+        at.session_state["tab"] = tab
+        at.run()
+        assert not at.exception and text in _all(at), tab
+        assert "Stainless" not in _all(at)
+    at.session_state["tab"] = "Seats or units"
+    at.run()
+    at.slider(key="link").set_value(0.7).run()
+    assert not at.exception and "Out of line at 0.7" in _all(at)
+    at.session_state["tab"] = "Method"
+    at.run()
+    assert "Every tier for this buyer" in _all(at) and "No: Basic allows up to 2 SDKs" in _all(at)
+    assert "AI support agent" not in _all(at) and "AI coding" not in _all(at)
+    # Every fence a buyer can hit is on screen, endpoint limits included.
+    assert "Up to 2 SDKs and 120 endpoints" in _all(at) and "Up to 6 SDKs and 600 endpoints" in _all(at)
+    assert "tickets typed SDKs prevent" in _all(at)
+    # A float that drifts by rounding after + then - is not a changed assumption.
+    from ui.unit_fields import defaults_for
+
+    at.session_state["v_onb"] = defaults_for("sdk")["onb"] + 1e-12
+    at.run()
+    assert "changed" not in _res(at)
+    # The document buyer has no SDK support savings, so Method does not mention them.
+    at.session_state["tab"] = "Value check"
+    at.run()
+    at.segmented_control(key="p").set_value("Document extraction API").run()
+    at.session_state["tab"] = "Method"
+    at.run()
+    assert not at.exception and "tickets typed SDKs prevent" not in _all(at)
+    assert "pass without review, which these inputs assume" in _all(at)

@@ -24,6 +24,11 @@ SERIF = "Newsreader, Georgia, serif"
 
 CSS = f"""
 <style>
+/* Streamlit's own header sits over the top 60 px. On Community Cloud it is opaque and hid the byline. */
+header[data-testid="stHeader"] {{ display: none; }}
+/* Segmented controls wrap instead of truncating a label at narrow widths. */
+[data-testid="stButtonGroup"] {{ flex-wrap: wrap; }}
+[data-testid="stButtonGroup"] button p {{ white-space: nowrap; overflow: visible; text-overflow: clip; }}
 .stMainBlockContainer {{ padding: 1.25rem 2.5rem 3rem; max-width: 1240px; }}
 .stMainBlockContainer [data-testid="stVerticalBlock"] {{ gap: 0.6rem; }}
 button[kind="tertiary"] p {{ text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }}
@@ -84,7 +89,23 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
 .wb-card dl {{ display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; padding: 0; }}
 .wb-card dt {{ color: {MUTED}; margin: 0; padding: 0; }}
 .wb-card dd {{ margin: 0; }}
+.wb-key {{ display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: {MUTED}; margin: 0 0 6px; }}
+.wb-key span {{ display: inline-flex; align-items: center; gap: 6px; }}
+.wb-key i {{ display: inline-block; width: 11px; height: 11px; border-radius: 2px; box-shadow: inset 0 0 0 1px {RULE}; }}
+.wb-swing {{ margin: 6px 0 4px; font-size: 13px; color: {INK}; max-width: 820px; }}
+.wb-sw-row {{ padding: 5px 0; border-bottom: 1px solid {SOFT}; }}
+.wb-sw-lab {{ margin-bottom: 3px; }}
+.wb-sw-bars {{ display: grid; grid-template-columns: 9em 1fr 1fr 9em; align-items: center; column-gap: 6px;
+              font-variant-numeric: tabular-nums; font-size: 12.5px; }}
+.wb-sw-bars span {{ white-space: nowrap; }}
+.wb-sw-bars .v-lo {{ text-align: right; color: {MUTED}; }}
+.wb-sw-bars .v-hi {{ text-align: left; color: {MUTED}; }}
+.wb-sw-side {{ display: flex; height: 12px; }}
+.wb-sw-side.l {{ justify-content: flex-end; border-right: 1px solid {GREY}; }}
+.wb-sw-side b {{ display: block; height: 12px; }}
 @media (max-width: 640px) {{
+  /* Where the key numbers and chart sit beside the inputs, show them first on a phone. */
+  [data-testid="stHorizontalBlock"]:has(.wb-kpis) {{ flex-direction: column-reverse; }}
   .wb-tbl {{ display: none; }}
   .wb-cards {{ display: block; }}
   .stMainBlockContainer {{ padding: 0.75rem 1rem 2rem; }}
@@ -99,6 +120,7 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
   .wb-kpi:nth-child(3) {{ border-left: 0; padding-left: 0; }}
   .wb-kpi:nth-child(n+3) {{ border-top: 1px solid {RULE}; }}
   .wb-v {{ font-size: 22px; }}
+  .wb-sw-bars {{ grid-template-columns: auto 1fr 1fr auto; font-size: 12px; }}
 }}
 </style>
 """
@@ -147,6 +169,42 @@ def kpi_grid(items: list[tuple[str, str, str, bool]]) -> str:
         for k, v, d, bad in items
     )
     return f'<div class="wb-kpis">{cells}</div>'
+
+
+def legend(items: list[tuple[str, str]]) -> str:
+    """A key of (label, colour) pairs, written in HTML so it wraps on a phone without crowding the chart."""
+    spans = "".join(f'<span><i style="background:{c}"></i>{escape(t)}</span>' for t, c in items)
+    return f'<div class="wb-key">{spans}</div>'
+
+
+def swing_rows(rows: list[tuple[str, float, str, float, str]], lo_colour: str, hi_colour: str) -> str:
+    """One row per input: (label, change when lower, its text, change when higher, its text).
+
+    Falls sit left of the centre line and rises right of it, each bar scaled to the widest change. The values sit at
+    the row ends so they never collide with a label or another bar at any width.
+    """
+    widest = max((max(abs(lo), abs(hi)) for _, lo, _, hi, _ in rows), default=0.0) or 1.0
+    out = []
+    for label, lo, lo_t, hi, hi_t in rows:
+        left: list[tuple[float, str, str]] = []
+        right: list[tuple[float, str, str]] = []
+        for v, t, c in ((lo, lo_t, lo_colour), (hi, hi_t, hi_colour)):
+            if v < 0:
+                left.append((v, t, c))
+            elif v > 0:
+                right.append((v, t, c))
+
+        def bars(side: list[tuple[float, str, str]]) -> str:
+            return "".join(f'<b style="width:{abs(v) / widest * 100:.1f}%;background:{c}"></b>' for v, _, c in side)
+
+        lt = " ".join(t for _, t, _ in left)
+        rt = " ".join(t for _, t, _ in right)
+        out.append(
+            f'<div class="wb-sw-row"><div class="wb-sw-lab">{escape(label)}</div><div class="wb-sw-bars">'
+            f'<span class="v-lo">{escape(lt)}</span><div class="wb-sw-side l">{bars(left)}</div>'
+            f'<div class="wb-sw-side">{bars(right)}</div><span class="v-hi">{escape(rt)}</span></div></div>'
+        )
+    return f'<div class="wb-swing">{"".join(out)}</div>'
 
 
 def group_label(text: str, tag: str = "") -> str:

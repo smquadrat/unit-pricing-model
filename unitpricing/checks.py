@@ -22,7 +22,8 @@ from dataclasses import dataclass, replace
 
 from .quote import DiscountBand, Tier, build_quote, cheapest_tier, effective_discount
 from .scenario import load_scenario
-from .value import BASES, BuyerInputs, DocumentBuyer, check_value, price_test, savings
+from .value import ALL_BASES as BASES
+from .value import BuyerInputs, DocumentBuyer, check_value, price_test, savings
 
 
 def random_sdk_buyer(rng: random.Random) -> BuyerInputs:
