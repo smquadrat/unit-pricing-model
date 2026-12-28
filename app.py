@@ -34,7 +34,10 @@ from unitpricing.checks import run_checks
 from unitpricing.compare import compare, crossover, sweep
 from unitpricing.narrative import (
     CHECK_EVIDENCE,
+    NO_SAVINGS,
+    OVER,
     SEED_EVIDENCE,
+    WITHIN,
     dollars,
     flip_line,
     flip_savings,
@@ -45,7 +48,7 @@ from unitpricing.narrative import (
     result_line,
 )
 from unitpricing.scenario import ScenarioError, from_dict
-from unitpricing.value import BASIS_LABELS, BASIS_PHRASES, LABELS, price_test, savings_by_source
+from unitpricing.value import BASIS_PHRASES, LABELS, price_test, savings_by_source
 
 ROOT = Path(__file__).parent
 APP_NAME = "Unit pricing and value check"
@@ -212,7 +215,7 @@ def cached_sweep(data_json: str) -> tuple[list[dict[str, float]], float | None]:
 # --------------------------------------------------------------------------
 
 st.html(T.header(APP_NAME, [LINKS[0], LINKS[2]]))
-tabs = st.tabs(["Value check", "Assumptions", "Seats or units", "Method"], key="tab", on_change="rerun")
+tabs = st.tabs(["Value check", "Assumptions", "Seats", "Method"], key="tab", on_change="rerun")
 
 with tabs[0]:
     head_l, head_r = st.columns([2, 1], vertical_alignment="bottom")
@@ -240,10 +243,8 @@ with tabs[0]:
         for group, tag in (("Deal", ""), ("Buyer’s work", "the buyer’s own figures")):
             st.html(T.group_label(group, tag))
             fs = [f for f in bench if f.group == group]
-            for i in range(0, len(fs), 2):
-                cols = st.columns(2)
-                for col, f in zip(cols, fs[i : i + 2]):
-                    values[f.key] = render(f, dflt, col)
+            for f in fs:
+                values[f.key] = render(f, dflt)
         fixed_slot = st.empty()
         st.button("Reset", on_click=on_reset, width="stretch")
 
@@ -290,8 +291,9 @@ with tabs[0]:
 
     changed = [f for f in FIELDS if f.where == "tab" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
     n_changed = f" · {len(changed)} assumption{'s' if len(changed) > 1 else ''} changed" if changed else ""
-    settings = f"Basis: {phrase} · rule {pct0(rule)}{n_changed}"
-    settings_short = f"{BASIS_LABELS[basis]} · {pct0(rule)} rule" + (f" · {len(changed)} changed" if changed else "")
+    # The rule is spelled out above the verdict, so the label line only says when the example has been changed.
+    settings = n_changed.lstrip(" ·")
+    settings_short = settings
     hrs = hours_on_basis(v, basis)
     hours_note = f"year one: {hrs:,.0f} hours × {dollars(b.cost_per_hour)}"
     if s.kind == "sdk":
@@ -310,8 +312,20 @@ with tabs[0]:
     lead = max(src, key=lambda k_: src[k_]) if src else None
     lead_share = src[lead] / test["savings"] if lead and test["savings"] > 0 else 0.0
 
+    how_desk, how_phone = T.how_block(
+        "The price rule",
+        [
+            f"A quote passes when it takes no more than {pct0(rule)} of the buyer’s first-year savings. Savings are the "
+            "staff hours the product saves, valued at the buyer’s hourly cost. Revenue the buyer might gain never "
+            "counts.",
+            f"<b>{WITHIN}:</b> the quote leaves the buyer most of the value. <b>{OVER}:</b> the price takes more "
+            f"than the rule allows. <b>{NO_SAVINGS}:</b> these inputs save the buyer nothing.",
+        ],
+    )
     with result_area:
+        st.html(how_desk)
         st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, line.detail, settings_short))
+        st.html(how_phone)
 
     with right:
         fence = s.fence(q.tier)
@@ -327,18 +341,72 @@ with tabs[0]:
                         f"rule {pct0(rule)}",
                         not test["passes"],
                     ),
-                    ("Price the rule allows", dollars(test["allowed_price"]), allowed_note, False),
+                    ("Price the rule allows", money(test["allowed_price"]), allowed_note, False),
                 ]
             )
         )
+        # ---------------------------------------------------------------- how the quote is built, a year
+        amt = {ln.step: ln.amount for ln in q.lines}
+        build = [
+            (f"Base price, {q.units} {plural(q.units, unit)}", amt[2] * 12, "absolute"),
+            ("Volume discount", (amt[3] - amt[2]) * 12, "relative"),
+            (f"Overage, extra {unit.secondary_plural}", (amt[4] - amt[3]) * 12, "relative"),
+            ("Platform fee", amt[6] - amt[5], "relative"),
+            ("Add-ons", amt[7] - amt[6], "relative"),
+            ("Annual quote", q.annual, "total"),
+        ]
+        build = [x for x in build if x[2] != "relative" or abs(x[1]) >= 0.5]
+
+        st.html(
+            T.chart_title(
+                "How the quote is built",
+                f"{q.tier} tier, a year. Steps 1 to 7 are on the Method tab.",
+            )
+        )
+        qf = go.Figure(
+            go.Waterfall(
+                orientation="h",
+                y=[x[0] for x in build],
+                x=[x[1] for x in build],
+                measure=[x[2] for x in build],
+                text=T.waterfall_labels([x[1] for x in build], [x[2] for x in build], exact=True),
+                textposition="outside",
+                textfont=dict(color=T.INK),
+                connector=dict(line=dict(color=T.RULE, width=1)),
+                increasing=dict(marker=dict(color=T.GREY)),
+                decreasing=dict(marker=dict(color=T.LIGHT)),
+                totals=dict(marker=dict(color=T.INK)),
+                hovertemplate="%{y}: %{x:$,.0f}<extra></extra>",
+                cliponaxis=False,
+                showlegend=False,
+            )
+        )
+        T.base_layout(qf, height=60 + 30 * len(build), showlegend=False)
+        qf.update_yaxes(autorange="reversed", showgrid=False)
+        q_hi = max(q.annual, build[0][1]) * 1.45  # room for the exact-dollar labels, a phone included
+        q_step = 10 ** math.floor(math.log10(q_hi / 2))
+        while q_hi / q_step > 5:
+            q_step *= 2
+        q_ticks = [i * q_step for i in range(0, math.floor(q_hi / q_step) + 1)]
+        qf.update_xaxes(
+            range=[0, q_hi],
+            tickvals=q_ticks,
+            ticktext=[money(t_) for t_ in q_ticks],
+            tickangle=0,
+            title=T.axis_title("Dollars a year"),
+        )
+        qf.update_layout(margin=dict(t=4, b=4))
+        st.plotly_chart(qf, config=T.PLOT_CONFIG, width="stretch", key="quote_build")
+        st.html('<div class="wb-hr"></div>')
+
         quote_basis = test["quote_on_basis"]
         allowed_line = rule * test["savings"]
-        quote_text = f"{money(quote_basis)}, {pct1(test['share'])}" if test["has_savings"] else money(quote_basis)
+        quote_text = money(quote_basis)  # the share is in the box above
         key = ""
         if s.kind == "document":
             st.html(
                 T.chart_title(
-                    f"Net savings, {phrase}, against the quote",
+                    "Net savings in the first year, against the quote",
                     "Keying time removed, less the review and setup the buyer still does.",
                 )
             )
@@ -354,7 +422,7 @@ with tabs[0]:
                     y=[x[0] for x in steps],
                     x=[x[1] for x in steps],
                     measure=[x[2] for x in steps],
-                    text=[money(x[1]) for x in steps],
+                    text=T.waterfall_labels([x[1] for x in steps], [x[2] for x in steps]),
                     textposition="outside",
                     textfont=dict(color=T.INK),
                     connector=dict(line=dict(color=T.RULE, width=1)),
@@ -387,7 +455,7 @@ with tabs[0]:
         else:
             st.html(
                 T.chart_title(
-                    f"Savings by source, {phrase}, against the quote",
+                    "Savings by source in the first year, against the quote",
                     "Hours the buyer’s engineers would otherwise spend, valued at their cost."
                     + (f" {LABELS[lead]} is {pct0(lead_share)} of the total." if lead and test["savings"] > 0 else ""),
                 )
@@ -401,7 +469,7 @@ with tabs[0]:
                     y=[x[0] for x in steps],
                     x=[x[1] for x in steps],
                     measure=[x[2] for x in steps],
-                    text=[money(x[1]) for x in steps],
+                    text=T.waterfall_labels([x[1] for x in steps], [x[2] for x in steps]),
                     textposition="outside",
                     textfont=dict(color=T.INK),
                     connector=dict(line=dict(color=T.RULE, width=1)),
@@ -452,7 +520,7 @@ with tabs[0]:
                     x=f_s[0],
                     y=1.0,
                     yref="paper",
-                    text=f" Flip: {money(f_s[0])} ",
+                    text=f" Quote hits the rule at {money(f_s[0])} ",
                     showarrow=False,
                     font=dict(color=T.MUTED, size=12),
                     xanchor="right" if flip_left else "left",
@@ -465,8 +533,22 @@ with tabs[0]:
             step *= 2
         ticks = [i * step for i in range(math.ceil(lo / step), math.floor(hi / step) + 1)]
         # Uppercase K and M, like every other number in the app.
-        fig.update_xaxes(range=[lo, hi], tickvals=ticks, ticktext=[money(t_) for t_ in ticks], tickangle=0)
-        st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch")
+        fig.update_xaxes(
+            range=[lo, hi],
+            tickvals=ticks,
+            ticktext=[money(t_) for t_ in ticks],
+            tickangle=0,
+            title=T.axis_title("Dollars, first year"),
+        )
+        # Phones get the same chart without the flip marker: its label would collide with the rule's, and the
+        # verdict above already gives that figure.
+        with st.container(key="desk_savings"):
+            st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch", key="savings_desk")
+        phone_fig = go.Figure(fig)
+        phone_fig.layout.annotations = [a for a in phone_fig.layout.annotations if "of savings" in str(a.text)]
+        phone_fig.layout.shapes = [sh for sh in phone_fig.layout.shapes if sh.line.dash == "dash"]
+        with st.container(key="phone_savings"):
+            st.plotly_chart(phone_fig, config=T.PLOT_CONFIG, width="stretch", key="savings_phone")
         if key:
             st.html(key)
         assumed_label = "faster processing" if s.kind == "document" else "faster user growth"
@@ -511,11 +593,14 @@ with tabs[0]:
             return f"{x_:+.1%} ({'+' if x_ >= 0 else '−'}{money(abs(x_) * base)})".replace("-", "−") if x_ else ""
 
         st.html(T.legend([("Input 10% lower", T.LIGHT), ("Input 10% higher", T.MUTED)]))
-        st.html(T.swing_rows([(name, lo_, swing_text(lo_), hi_, swing_text(hi_)) for name, lo_, hi_ in rows_s], T.LIGHT, T.MUTED))
+        rows_html = [(name, lo_, swing_text(lo_), hi_, swing_text(hi_)) for name, lo_, hi_ in rows_s]
+        st.html(T.swing_rows(rows_html, T.LIGHT, T.MUTED))
         chain_note = ""
         if same and s.kind == "sdk":
             share = src.get("maintenance", 0.0) / test["savings"] if test["savings"] else 0.0
-            chain_note = f" API calls, issue rate and hours per issue multiply, so they share one bar ({pct0(share)} of savings)."
+            chain_note = (
+                f" API calls, issue rate and hours per issue multiply, so they share one bar ({pct0(share)} of savings)."
+            )
         st.caption(
             f"Change in {phrase} ({money(base)}) when each input moves 10%. Counts such as {unit.primary_plural} move by "
             f"one, so their bars can run longer. Inputs marked Assumptions tab can be changed on that tab.{chain_note}"
@@ -536,93 +621,95 @@ assumptions_tab(
 
 with tabs[2]:
     if tabs[2].open:
+        # The comparison runs on the SDK generator, whichever product the first tab shows.
+        se = SEED_EVIDENCE
+        st.markdown("#### Per SDK against per engineer seat")
+        st.markdown(
+            f"Seats count engineers on the buyer’s API team, but the savings come from the work the SDKs do. On "
+            f"{se['buyers']:,.0f} random buyers priced three ways that raise the same revenue, per-SDK pricing "
+            "leaves fewer buyers paying a share of savings far from the median, unless headcount tracks API usage "
+            f"very closely. A buyer is **out of line** when its price takes more than double the median buyer’s "
+            "share of savings or less than half of it."
+        )
         if s.kind != "sdk":
-            st.info("The seat comparison runs on the SDK generator. Switch the product on the first tab.")
-        else:
-            se = SEED_EVIDENCE
-            st.markdown("#### Why per SDK and not per engineer seat")
-            st.markdown(
-                f"Seats count engineers on the buyer’s API team, but the savings come from the work the SDKs do. On "
-                f"{se['buyers']:,.0f} synthetic buyers priced three ways that raise the same revenue, per-SDK pricing "
-                "leaves fewer buyers paying a share of savings far from the median, unless headcount tracks API usage "
-                f"very closely. A buyer is **out of line** when its price takes more than double the median buyer’s "
-                "share of savings or less than half of it."
+            st.html(T.note("This comparison uses the SDK generator example, since seats only make sense there."))
+        dj = json.dumps(data if s.kind == "sdk" else build_data("sdk", defaults_for("sdk")))
+        link = 0.6
+        r = cached_compare(dj, link)
+        rows_s, cross = cached_sweep(dj)
+        r_cross = cached_compare(dj, cross) if cross is not None else None
+        fig = go.Figure()
+        for k, color, name in (
+            ("seat", T.INK, "Per engineer seat"),
+            ("per_sdk", T.GREY, "Per SDK"),
+            ("layered", T.LIGHT, "Per SDK plus traffic"),
+        ):
+            fig.add_scatter(
+                x=[x["link"] for x in rows_s],
+                y=[x[k] for x in rows_s],
+                name=name,
+                mode="lines+markers",
+                line=dict(color=color, width=2.5),
             )
-            dj = json.dumps(data)
-            link = 0.6
-            r = cached_compare(dj, link)
-            rows_s, cross = cached_sweep(dj)
-            r_cross = cached_compare(dj, cross) if cross is not None else None
-            fig = go.Figure()
-            for k, color, name in (
-                ("seat", T.INK, "Per engineer seat"),
-                ("per_sdk", T.GREY, "Per SDK"),
-                ("layered", T.LIGHT, "Per SDK plus traffic"),
-            ):
-                fig.add_scatter(
-                    x=[x["link"] for x in rows_s],
-                    y=[x[k] for x in rows_s],
-                    name=name,
-                    mode="lines+markers",
-                    line=dict(color=color, width=2.5),
-                )
-            # The default's label sits left of its line and the catch-up label right of its, so they never meet.
-            for x_, txt, pos in (
-                (link, f"Default {link:g}", "top left"),
-                (cross, f"Seats catch up: {cross:g}" if cross else "", "top right"),
-            ):
-                if x_ is None:
-                    continue
-                fig.add_vline(
-                    x=x_,
-                    line=dict(color=T.MUTED, width=1.5, dash="dash"),
-                    annotation_text=txt,
-                    annotation_position=pos,
-                    annotation_font=dict(color=T.MUTED, size=12),
-                )
-            T.base_layout(fig, height=300, legend=dict(orientation="h", y=-0.25, x=0))
-            fig.update_layout(margin=dict(t=40))
-            fig.update_yaxes(tickformat=".0%", rangemode="tozero")
-            st.html(
-                T.chart_title(
-                    "Buyers out of line, by how closely headcount follows API scale",
-                    "Seed 42. Dashed lines mark the default correlation and where seats catch up.",
-                )
+        # The default's label sits left of its line and the catch-up label right of its, so they never meet.
+        for x_, txt, pos in (
+            (link, f"This example: {link:g}", "top left"),
+            (cross, f"Seats catch up: {cross:g}" if cross else "", "top right"),
+        ):
+            if x_ is None:
+                continue
+            fig.add_vline(
+                x=x_,
+                line=dict(color=T.MUTED, width=1.5, dash="dash"),
+                annotation_text=txt,
+                annotation_position=pos,
+                annotation_font=dict(color=T.MUTED, size=12),
             )
-            st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch")
-            names = {"seat": "Per engineer seat", "per_sdk": "Per SDK", "layered": "Per SDK plus traffic"}
-            show_table(
-                pd.DataFrame(
-                    {
-                        "Scheme": [names[k] for k in ("layered", "per_sdk", "seat")],
-                        f"Out of line at {link:g}, seed 42": [
-                            pct1(r["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
-                        ],
-                        **(
-                            {
-                                f"At {cross:g}, seed 42": [
-                                    pct1(r_cross["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
-                                ]
-                            }
-                            if r_cross is not None and cross is not None
-                            else {}
-                        ),
-                        f"Across {se['seeds']:.0f} seeds at 0.6": [
-                            f"{pct0(se['layered_low'])} to {pct0(se['layered_high'])}",
-                            f"{pct0(se['per_sdk_low'])} to {pct0(se['per_sdk_high'])}",
-                            f"{pct0(se['seat_low'])} to {pct0(se['seat_high'])}",
-                        ],
-                    }
-                ).set_index("Scheme")
+        T.base_layout(fig, height=300, legend=dict(orientation="h", y=-0.25, x=0))
+        fig.update_layout(margin=dict(t=40))
+        fig.update_yaxes(tickformat=".0%", rangemode="tozero", title=T.axis_title("Buyers priced out of line"))
+        fig.update_xaxes(title=T.axis_title("How closely engineering headcount tracks API usage (correlation, 0 to 1)"))
+        st.html(
+            T.chart_title(
+                "Buyers out of line, by how closely headcount follows API usage",
+                f"One random sample of {se['buyers']:,.0f} buyers. Dashed lines mark this example and where seats "
+                "catch up.",
             )
-            st.caption(
-                (f"Seats catch up once the correlation reaches {cross:g}. " if cross is not None else "")
-                + f"The ranking holds in {se['ranking_holds']:.0f} of {se['seeds']:.0f} "
-                "seeds. The traffic layer charges per million API calls and raises 30% of revenue, but an SDK vendor "
-                "cannot meter it: generated SDKs call the buyer’s own API and never touch the vendor’s servers. In practice it "
-                "would be a band the buyer reports. These buyers are built on the premise that savings come from the "
-                "work, so the comparison shows how pricing behaves under that premise and cannot test it."
-            )
+        )
+        st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch")
+        names = {"seat": "Per engineer seat", "per_sdk": "Per SDK", "layered": "Per SDK plus traffic"}
+        show_table(
+            pd.DataFrame(
+                {
+                    "Scheme": [names[k] for k in ("layered", "per_sdk", "seat")],
+                    f"Out of line at {link:g}": [
+                        pct1(r["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
+                    ],
+                    **(
+                        {
+                            f"At {cross:g}": [
+                                pct1(r_cross["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
+                            ]
+                        }
+                        if r_cross is not None and cross is not None
+                        else {}
+                    ),
+                    f"Range over {se['seeds']:.0f} samples at {link:g}": [
+                        f"{pct0(se['layered_low'])} to {pct0(se['layered_high'])}",
+                        f"{pct0(se['per_sdk_low'])} to {pct0(se['per_sdk_high'])}",
+                        f"{pct0(se['seat_low'])} to {pct0(se['seat_high'])}",
+                    ],
+                }
+            ).set_index("Scheme")
+        )
+        st.caption(
+            (f"Seats catch up once the correlation reaches {cross:g}. " if cross is not None else "")
+            + f"The ranking holds in {se['ranking_holds']:.0f} of {se['seeds']:.0f} "
+            "random samples. The traffic layer charges per million API calls and raises 30% of revenue, but an SDK vendor "
+            "cannot meter it: generated SDKs call the buyer’s own API and never touch the vendor’s servers. In practice it "
+            "would be a band the buyer reports. These buyers are built on the premise that savings come from the "
+            "work, so the comparison shows how pricing behaves under that premise and cannot test it."
+        )
 
 with tabs[3]:
     if tabs[3].open:
@@ -701,9 +788,9 @@ with tabs[3]:
             "per hour. SDK buyer: building SDKs, handling support issues, onboarding new users and updating SDKs after "
             "API changes. Document buyer: keying pages by hand, less reviewing flagged pages and setting up document "
             "types.\n"
-            "- **Two bases.** First year counts the build month and the next 12 months. Present value discounts every "
-            "month of the value check. The quote is then compared as the present value of one payment at the start of "
-            "each year.\n"
+            "- **First-year and present-value savings.** First year counts the build month and the next 12 months. "
+            "Present value discounts every month of the value check to today. The quote is then compared as the "
+            "present value of one payment at the start of each year.\n"
             "- **The rule.** A quote passes when it takes no more than the rule’s share of first-year savings. The "
             "price the rule allows is that share, per year. The verdict also gives the share of present-value "
             "savings.\n"

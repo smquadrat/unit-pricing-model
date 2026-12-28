@@ -165,7 +165,7 @@ FIELDS: list[Field] = [
         "bench",
         0,
         100,
-        5,
+        1,
         "%.0f",
         presets=DOC,
         help="From the buyer’s own pilot. The rest need a person to check them.",
@@ -187,7 +187,7 @@ FIELDS: list[Field] = [
     # Assumptions tab, SDK generator
     Field("existing", "SDKs already maintained", "int", "Buyer’s work", "tab", 0, 30, 1, presets=SDK),
     Field("build", "Hours to build one SDK", "float", "Buyer’s work", "tab", 0, 5000, 10, "%.0f", presets=SDK),
-    Field("growth", "User growth a month, %", "float", "Buyer’s work", "tab", 0, 50, 0.5, "%.1f", presets=SDK),
+    Field("growth", "User growth a month, %", "float", "Buyer’s work", "tab", 0, 50, 0.1, "%.1f", presets=SDK),
     Field("onb", "Onboarding hours per new user", "float", "Buyer’s work", "tab", 0, 10, 0.01, "%.2f", presets=SDK),
     Field("changes", "API changes a year", "float", "Buyer’s work", "tab", 0, 365, 1, "%.0f", presets=SDK),
     Field("hpc", "Hours per API change, per SDK", "float", "Buyer’s work", "tab", 0, 500, 1, "%.0f", presets=SDK),
@@ -200,7 +200,7 @@ FIELDS: list[Field] = [
         "tab",
         0,
         50,
-        0.5,
+        0.1,
         "%.1f",
         presets=SDK,
     ),
@@ -230,7 +230,7 @@ FIELDS: list[Field] = [
     ),
     # Assumptions tab, document extraction
     Field("setup", "Setup hours per document type", "float", "Buyer’s work", "tab", 0, 2000, 5, "%.0f", presets=DOC),
-    Field("pgrowth", "Page growth a month, %", "float", "Buyer’s work", "tab", 0, 50, 0.5, "%.1f", presets=DOC),
+    Field("pgrowth", "Page growth a month, %", "float", "Buyer’s work", "tab", 0, 50, 0.1, "%.1f", presets=DOC),
     Field(
         "apv",
         "Value per page from faster processing, $ (assumed)",
@@ -246,7 +246,7 @@ FIELDS: list[Field] = [
     # Assumptions tab, both
     Field("months", "Months in the value check", "select", "Horizon and rule", "tab", options=MONTHS),
     Field("disc", "Discount rate a month, %", "float", "Horizon and rule", "tab", 0, 10, 0.1, "%.1f"),
-    Field("rule", "Price rule: most of savings a quote may take, %", "float", "Horizon and rule", "tab", 1, 100, 5, "%.0f"),
+    Field("rule", "Price rule: most of savings a quote may take, %", "float", "Horizon and rule", "tab", 1, 100, 1, "%.0f"),
 ]
 # Explanations for the Assumptions tab, where every value set for the example can be changed.
 TAB_HELP: dict[str, str] = {

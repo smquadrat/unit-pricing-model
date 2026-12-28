@@ -10,12 +10,14 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from .value import BASES, BASIS_PHRASES, ValueResult, price_test
 
+FLIP = "What would change the result:"
+WITHIN, OVER, NO_SAVINGS = "Within the price rule", "Over the price rule", "No savings to price against"
 LOW_SHARE = 0.15  # under this, the result also says the price may be too low or the savings too generous
 
 
 def money(x: float) -> str:
     """$53K, $1.05M: rounded for the first screen."""
-    sign = "-" if x < 0 else ""
+    sign = "−" if x < 0 else ""  # a true minus, as in the other apps
     v = abs(x)
     if v >= 1_000_000:
         return f"{sign}${v / 1_000_000:.2f}M"
@@ -66,8 +68,8 @@ def _other_bases(annual: float, v: ValueResult, basis: str, rule: float) -> str:
     if not parts:
         return ""
     if others == ["present_value"] and v.flows:
-        # The app shows first-year savings only, so name the second figure by its horizon.
-        lead = f"Over the {len(v.flows) - 1}-month value check,"
+        # The app shows first-year savings only, so name the second figure by its horizon and say what it means.
+        lead = f"Over {len(v.flows) - 1} months, with savings discounted to today,"
     else:
         lead = "On the other basis" if len(others) == 1 else "On the other bases"
     return f"{lead} it takes {join_and(parts)}."
@@ -92,7 +94,7 @@ def result_line(s, quote, v: ValueResult, basis: str, rule: float) -> ResultLine
     t = price_test(quote.annual, v, basis, rule)
     phrase = BASIS_PHRASES[basis]
     if not t["has_savings"]:
-        return ResultLine(chip="No modeled savings", tone="breach",
+        return ResultLine(chip=NO_SAVINGS, tone="breach",
                           sentence="These inputs leave no modeled savings, so any price fails the rule.")
     share = t["share"]
     detail = _other_bases(quote.annual, v, basis, rule)
@@ -100,35 +102,34 @@ def result_line(s, quote, v: ValueResult, basis: str, rule: float) -> ResultLine
                        and not price_test(quote.annual, v, b, rule)["passes"]]
     if share > rule:
         return ResultLine(
-            chip="Over the rule",
+            chip=OVER,
             tone="breach",
-            sentence=(f"The quote takes {_over(share, rule)} of {phrase}, over the {pct0(rule)} rule. The rule allows "
-                      f"{dollars(t['allowed_price'])} a year on this basis."),
+            sentence=(f"The quote takes {_over(share, rule)} of {phrase}, over the {pct0(rule)} price rule. The rule "
+                      f"allows {money(t['allowed_price'])} a year."),
             detail=detail,
         )
     if fails_elsewhere:
-        others = join_and([f"{BASIS_PHRASES[b]} ({pct1(price_test(quote.annual, v, b, rule)['share'])})"
-                           for b in fails_elsewhere])
+        # The rule is judged on first-year savings, so the quote passes. Say plainly where a longer view disagrees.
         cause = (" One-time build hours make the first year the high basis." if basis == "first_year"
                  and v.flows and sum(v.flows[0].values()) > 0 else "")
         return ResultLine(
-            chip="Passes on this basis only",
+            chip=WITHIN,
             tone="edge",
-            sentence=(f"The quote takes {pct1(share)} of {phrase}, under the {pct0(rule)} rule, but fails it on "
-                      f"{others}.{cause}"),
+            sentence=(f"The quote takes {pct1(share)} of {phrase}, within the {pct0(rule)} rule. {detail[:-1]}, above "
+                      f"the rule.{cause}"),
         )
     if share < LOW_SHARE and share < rule:
         return ResultLine(
-            chip="Under the rule",
+            chip=WITHIN,
             tone="ok",
             sentence=(f"The quote takes {pct1(share)} of {phrase}, far under the {pct0(rule)} rule. A share this "
                       "low can mean the price is too low or the savings inputs too generous."),
             detail=detail,
         )
     return ResultLine(
-        chip="Under the rule",
+        chip=WITHIN,
         tone="ok",
-        sentence=(f"The quote takes {pct1(share)} of {phrase}, leaving {dollars(t['allowed_price'] - quote.annual)} "
+        sentence=(f"The quote takes {pct1(share)} of {phrase}, leaving {money(t['allowed_price'] - quote.annual)} "
                   f"a year of headroom under the {pct0(rule)} rule."),
         detail=detail,
     )
@@ -151,16 +152,16 @@ def flip_savings(annual: float, v: ValueResult, basis: str, rule: float) -> tupl
 
 def flip_line(s, quote, v: ValueResult, basis: str, rule: float) -> str:
     if s.fence(quote.tier):
-        return "Nearest flip: none until the tier changes. Every test below uses the tier as chosen."
+        return f"{FLIP} none until the tier changes. Every test below uses the tier as chosen."
     f = flip_savings(quote.annual, v, basis, rule)
     if f is None:
         needed = price_test(quote.annual, v, basis, rule)["quote_on_basis"] / rule
-        return f"Nearest flip: modeled savings would have to reach {money(needed)} before this quote passes the rule."
+        return f"{FLIP} modeled savings would have to reach {money(needed)} before this quote passes the rule."
     needed, change = f
     if change <= 0:
-        return (f"Nearest flip: modeled savings would have to fall {pct0(-change)}, to {money(needed)}, before "
+        return (f"{FLIP} modeled savings would have to fall {pct0(-change)}, to {money(needed)}, before "
                 "this quote reaches the rule.")
-    return (f"Nearest flip: modeled savings would have to rise {pct0(change)}, to {money(needed)}, before this "
+    return (f"{FLIP} modeled savings would have to rise {pct0(change)}, to {money(needed)}, before this "
             "quote passes the rule.")
 
 

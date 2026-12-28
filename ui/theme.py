@@ -53,8 +53,17 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
 .wb-chip.ok, .wb-chip.edge {{ border-color: {INK}; color: {INK}; }}
 .wb-lab .wb-set-short {{ display: none; }}
 .wb-flip {{ display: block; font-size: 13.5px; color: {MUTED}; margin-top: 4px; }}
+.wb-how {{ border-top: 1px solid {RULE}; border-bottom: 1px solid {RULE}; padding: 6px 0 8px; margin: 2px 0 8px;
+          font-size: 13.5px; line-height: 1.5; color: {INK}; }}
+.wb-how .wb-how-t {{ font: 600 11.5px/1.4 {SANS}; letter-spacing: .05em; text-transform: uppercase; color: {MUTED};
+                    margin-bottom: 3px; }}
+.wb-how p {{ margin: 0 0 3px; }}
+details.wb-how {{ display: none; }}
+details.wb-how summary {{ cursor: pointer; font: 600 12px/1.6 {SANS}; letter-spacing: .05em; text-transform: uppercase;
+                         color: {MUTED}; }}
 .wb-kpis {{ display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid {RULE}; border-bottom: 1px solid {RULE};
            margin: 10px 0 4px; }}
+.wb-kpis.n3 {{ grid-template-columns: repeat(3, 1fr); }}
 .wb-kpi {{ padding: 8px 14px; border-left: 1px solid {RULE}; }}
 .wb-kpi:first-child {{ border-left: 0; padding-left: 0; }}
 .wb-k {{ font-size: 13px; color: {MUTED}; }}
@@ -103,9 +112,17 @@ h2, h3, h4 {{ margin-top: 0.4rem; }}
 .wb-sw-side {{ display: flex; height: 12px; }}
 .wb-sw-side.l {{ justify-content: flex-end; border-right: 1px solid {GREY}; }}
 .wb-sw-side b {{ display: block; height: 12px; }}
+/* Charts that differ on a phone come in two versions in containers keyed desk_ and phone_. CSS shows one. */
+[class*="st-key-phone_"] {{ display: none; }}
 @media (max-width: 640px) {{
   /* Where the key numbers and chart sit beside the inputs, show them first on a phone. */
   [data-testid="stHorizontalBlock"]:has(.wb-kpis) {{ flex-direction: column-reverse; }}
+  [class*="st-key-desk_"] {{ display: none; }}
+  [class*="st-key-phone_"] {{ display: block; }}
+  div.wb-how {{ display: none; }}
+  details.wb-how {{ display: block; }}
+  .wb-kpis.n3 {{ grid-template-columns: 1fr 1fr; }}
+  .wb-kpis.n3 .wb-kpi:nth-child(3) {{ grid-column: 1 / -1; }}
   .wb-tbl {{ display: none; }}
   .wb-cards {{ display: block; }}
   .stMainBlockContainer {{ padding: 0.75rem 1rem 2rem; }}
@@ -169,14 +186,28 @@ def problem_block(message: str) -> str:
     )
 
 
+def axis_title(text: str) -> dict[str, Any]:
+    """Axis title in the muted chart style. Every chart names both axes."""
+    return dict(text=text, font=dict(size=12, color=MUTED), standoff=8)
+
+
 def kpi_grid(items: list[tuple[str, str, str, bool]]) -> str:
-    """(label, value, basis, is_breach) for four key numbers."""
+    """(label, value, basis, is_breach) for three or four key numbers, one column each on wide screens."""
     cells = "".join(
         f'<div class="wb-kpi"><div class="wb-k">{escape(k)}</div>'
         f'<div class="wb-v{" breach" if bad else ""}">{escape(v)}</div><div class="wb-d">{escape(d)}</div></div>'
         for k, v, d, bad in items
     )
-    return f'<div class="wb-kpis">{cells}</div>'
+    return f'<div class="wb-kpis n{len(items)}">{cells}</div>'
+
+
+def how_block(title: str, paragraphs: list[str]) -> tuple[str, str]:
+    """The rule behind the result. Open above it on wide screens, a closed section under it on phones.
+    Paragraphs are trusted HTML built by the app (escaped text with <b> or <i> marks)."""
+    body = "".join(f"<p>{p_}</p>" for p_ in paragraphs)
+    desk = f'<div class="wb-how"><div class="wb-how-t">{escape(title)}</div>{body}</div>'
+    phone = f'<details class="wb-how"><summary>{escape(title)}</summary>{body}</details>'
+    return desk, phone
 
 
 def legend(items: list[tuple[str, str]]) -> str:
@@ -286,6 +317,52 @@ def base_layout(fig: go.Figure, height: int = 300, **kwargs: Any) -> go.Figure:
     fig.update_xaxes(linecolor=RULE, tickcolor=RULE, gridcolor=SOFT, tickfont=dict(color=MUTED, size=12))
     fig.update_yaxes(linecolor=RULE, tickcolor=RULE, gridcolor=SOFT, tickfont=dict(color=MUTED, size=12))
     return fig
+
+
+def waterfall_labels(values: list[float], measures: list[str], signed: bool = False, exact: bool = False) -> list[str]:
+    """Labels for a waterfall that a reader can add up: one unit for the whole chart and rounding reconciled so the
+    steps shown before each total add up to the total shown.
+
+    The unit is thousands when any bar is under $100K and millions otherwise (exact dollars when asked). Each label is
+    rounded on its own first. Where the steps then miss a total, the step with the largest rounding error in that
+    direction takes the difference (largest-remainder rounding).
+    """
+    nonzero = [abs(v) for v in values if abs(v) >= 0.5]
+    if exact:
+        div, places, suffix = 1.0, 0, ""
+    elif nonzero and min(nonzero) < 100_000:
+        div, places, suffix = 1e3, 0, "K"
+    else:
+        div, places, suffix = 1e6, 2, "M"
+    grain = 10.0**-places
+    true = [v / div for v in values]
+    shown = [round(t_, places) for t_ in true]
+    seg: list[int] = []
+    run = 0.0
+    for i, kind in enumerate(measures):
+        if kind == "absolute":
+            run, seg = shown[i], [i]
+        elif kind == "relative":
+            run = round(run + shown[i], places)
+            seg.append(i)
+        else:  # a total: the steps since the last one must reach it
+            diff = round(shown[i] - run, places)
+            sign = 1.0 if diff > 0 else -1.0
+            order = sorted(seg, key=lambda j: sign * (true[j] - shown[j]), reverse=True)
+            k = 0
+            while abs(diff) > grain / 2 and order:
+                j = order[k % len(order)]
+                shown[j] = round(shown[j] + sign * grain, places)
+                diff = round(diff - sign * grain, places)
+                k += 1
+            run, seg = shown[i], [i]
+
+    def fmt(x: float, kind: str) -> str:
+        sign = "−" if x < 0 else ("+" if signed and kind == "relative" and x > 0 else "")
+        body = f"{abs(x):,.{places}f}"
+        return f"{sign}${body}{suffix}"
+
+    return [fmt(x, k) for x, k in zip(shown, measures, strict=False)]
 
 
 PLOT_CONFIG = {"displayModeBar": False, "responsive": True}

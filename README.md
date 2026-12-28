@@ -23,9 +23,9 @@ The quote and the value check in my essay [When AI does the work, price the work
 
 ## The app
 
-[![The app’s first screen: the verdict, five explained controls, four numbers and a waterfall of savings by source against the quote](docs/app_first_screen.png)](https://unit-pricing-model.streamlit.app/)
+[![The app’s first screen: the price rule, the verdict, the explained controls, four numbers and the waterfall of the quote](docs/app_first_screen.png)](https://unit-pricing-model.streamlit.app/)
 
-The first screen of the [interactive demo](https://unit-pricing-model.streamlit.app/) at default settings (SDK
+The top of the [interactive demo](https://unit-pricing-model.streamlit.app/) at default settings (SDK
 generator), on synthetic data. The demo runs the model on one buyer at a time and includes the seat comparison. The
 probes, seed ranges and AI-coding reruns below run from the command line. The demo may take a minute to wake if
 nobody has opened it recently.
@@ -34,18 +34,21 @@ nobody has opened it recently.
 price. The app checks one quote against the savings it would bring the buyer and shows which assumption those
 savings rest on.
 
-**How to read it.** The verdict gives the share of first-year savings the quote takes against the rule (50% by
-default) and the share of present-value savings over the 36-month value check. The controls on the left are what a
-seller quotes (tier, SDKs, endpoints) and the two buyer figures that move savings most, each with a one-line
-explanation. The four numbers are the annual quote, modeled savings, the share and the highest price the rule allows.
-The waterfall builds savings source by source and sets the quote against them. Support work is 59% of them. Further
-down, each input moves 10% up and down, so the inputs worth checking first stand out.
+**How to read it.** The page opens with the price rule: a quote passes when it takes no more than 50% of the
+buyer’s first-year savings. The badge says Within the price rule, Over the price rule or No savings to price against.
+The verdict gives the share of first-year savings the quote takes and the share over 36 months with savings
+discounted to today. The controls on the left are what a seller quotes (tier, SDKs, endpoints) and the two buyer
+figures that move savings most, each with a one-line explanation. The four numbers are the annual quote, modeled
+savings, the share and the highest price the rule allows. One waterfall builds the $27,432 quote from the base price,
+volume discount, overage and platform fee. A second builds savings source by source and sets the quote against them.
+Support work is 59% of them. Further down, each input moves 10% up and down, so the inputs worth checking first stand
+out.
 
 **Try this.** Lower support issues to 1 per million calls and the share rises to 14.3%. Set the tier to Basic and the
 app says Basic allows up to 2 SDKs, fewer than this buyer needs. On **Assumptions**, every other buyer input, the
-assumed-value inputs, the horizon and the rule are explained and editable, with the verdict on top. **Seats or
-units** shows when seat pricing would catch up. **Method** builds the quote in seven steps and lists every tier with
-its limits.
+assumed-value inputs, the horizon and the rule are explained and editable, with the verdict on top. **Seats** shows
+when seat pricing would catch up, on either product. **Method** builds the quote in seven steps and lists every tier
+with its limits.
 
 ## Checks that do not depend on the sample buyers
 
@@ -79,7 +82,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The app answers one question: what share of the buyer’s savings does this quote take? The first screen gives the verdict and the nearest change that would flip it, five explained controls, four numbers, a waterfall of savings by source against the quote and the five inputs that move savings most, each moved 10%. API calls, the support issue rate and hours per issue multiply into one support term, so they share one bar. The rule uses first-year savings. The verdict also gives the present-value share. Average year appears in this README’s tables below for reference. The Assumptions tab holds every other input, explained and editable. The Seats or units tab compares per-SDK pricing with seats on synthetic buyers, with one chart and one table. The Method tab holds the seven-step quote, every tier with its fence, the value-check formulas, the choices built in and where the model stops. Reset returns every input and the product to the first load. The number of SDKs or document types always comes from the buyer’s inputs, as do a document buyer’s pages, so the quote and the value check describe the same buyer. The AI-coding rerun, the probes behind the seat comparison and the AI support agent example stay in the command line and this README.
+The app answers one question: what share of the buyer’s savings does this quote take? The first screen gives the price rule, the verdict and the change that would flip it, five explained controls, four numbers, a waterfall of the quote, a waterfall of savings by source against the quote and the five inputs that move savings most, each moved 10%. API calls, the support issue rate and hours per issue multiply into one support term, so they share one bar. The rule uses first-year savings. The verdict also gives the present-value share. Average year appears in this README’s tables below for reference. The Assumptions tab holds every other input, explained and editable. The Seats tab compares per-SDK pricing with seats on synthetic buyers, with one chart and one table. The Method tab holds the seven-step quote, every tier with its fence, the value-check formulas, the choices built in and where the model stops. Reset returns every input and the product to the first load. The number of SDKs or document types always comes from the buyer’s inputs, as do a document buyer’s pages, so the quote and the value check describe the same buyer. The AI-coding rerun, the probes behind the seat comparison and the AI support agent example stay in the command line and this README.
 
 From the command line, `--set` changes one input for a run without editing the file:
 
@@ -221,10 +224,17 @@ The team-size row replaces a fifth of each buyer’s value with the average valu
 
 ## Run it
 
+**Release checks.** `pytest` also runs `tests/test_limits.py`, which sets every input to its lowest and highest
+allowed value in every example and fails on a crash, an internal field name on screen or a page left without a result.
+`RUN_BROWSER_TESTS=1 pytest tests/browser` drives the app in Chromium: both Reset buttons, an example switched after
+edits, no sideways scroll at 390 px, a title on every chart axis and waterfall labels that add up. CI runs both.
+`python scripts/check_screens.py` captures every tab at 1280 and 390 px and lists any screen that changed against the
+approved images.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest                     # 118 tests, including headless runs of the app
+python -m pytest                     # 187 tests, including headless runs of the app and the limit test
 python scripts/run_examples.py       # every worked example above
 streamlit run app.py
 ```

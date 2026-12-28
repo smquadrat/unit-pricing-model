@@ -80,7 +80,7 @@ def _copy(s, basis="first_year", rule=None):
 def test_result_line_numbers_match_the_model():
     q, v, line, flip = _copy(SDK)
     t = price_test(q.annual, v, "first_year", 0.5)
-    assert line.chip == "Under the rule" and line.tone == "ok"
+    assert line.chip == "Within the price rule" and line.tone == "ok"
     assert f"The quote takes {pct1(t['share'])} of first-year savings, far under the 50% rule." in line.sentence
     assert pct1(price_test(q.annual, v, "present_value", 0.5)["share"]) in line.detail
     assert "average" not in line.detail  # two bases are offered: first year and present value
@@ -101,11 +101,11 @@ def test_flip_point_is_true():
 def test_headroom_and_over_the_rule():
     mid = load_scenario("sdk_generator", ["price_book.tiers.1.base_per_unit=3000"])
     _, _, line, _ = _copy(mid)
-    assert line.chip == "Under the rule" and "of headroom under the 50% rule" in line.sentence
+    assert line.chip == "Within the price rule" and "of headroom under the 50% rule" in line.sentence
     over = load_scenario("sdk_generator", ["price_book.tiers.1.base_per_unit=9000"])
     q, v, line, flip = _copy(over)
-    assert line.chip == "Over the rule" and line.tone == "breach"
-    assert f"The rule allows ${price_test(q.annual, v, 'first_year', 0.5)['allowed_price']:,.0f}" in line.sentence
+    assert line.chip == "Over the price rule" and line.tone == "breach"
+    assert f"The rule allows {money(price_test(q.annual, v, 'first_year', 0.5)['allowed_price'])}" in line.sentence
     assert "would have to rise" in flip
 
 
@@ -115,7 +115,7 @@ def test_fence_is_named_with_the_cheapest_allowed_tier():
     assert line.chip == "Tier not allowed"
     assert line.sentence.startswith("Basic allows up to 2 SDKs. This buyer needs 3 SDKs")
     assert "The cheapest tier it may buy is Standard at $27,432 a year" in line.sentence
-    assert flip.startswith("Nearest flip: none until the tier changes")
+    assert flip.startswith("What would change the result: none until the tier changes")
 
 
 def test_quote_that_passes_on_one_basis_only_says_so():
@@ -124,8 +124,9 @@ def test_quote_that_passes_on_one_basis_only_says_so():
         ["buyer.new_units=1", "buyer.users=2000", "buyer.api_calls_per_month=500000", "buyer.issues_per_million_calls=0.2"],
     )
     _, _, line, _ = _copy(small)
-    assert line.chip == "Passes on this basis only" and line.tone == "edge"
-    assert "but fails it on the present value of savings" in line.sentence
+    # The rule is judged on first-year savings, so the quote passes. The sentence says where the longer view disagrees.
+    assert line.chip == "Within the price rule" and line.tone == "edge"
+    assert "with savings discounted to today, it takes" in line.sentence and "above the rule" in line.sentence
     assert "One-time build hours make the first year the high basis" in line.sentence
 
 
@@ -141,8 +142,8 @@ def test_no_savings():
         ],
     )
     _, _, line, flip = _copy(none)
-    assert line.chip == "No modeled savings"
-    assert flip.startswith("Nearest flip: modeled savings would have to reach $")
+    assert line.chip == "No savings to price against"
+    assert flip.startswith("What would change the result: modeled savings would have to reach $")
 
 
 def test_generated_copy_follows_voice_rules():
@@ -205,6 +206,10 @@ def _res(at) -> str:
     return " ".join(h.proto.body for h in at.html if "wb-res" in h.proto.body)
 
 
+def text_all(at) -> str:
+    return _all(at)
+
+
 def _all(at) -> str:
     return " ".join([h.proto.body for h in at.html] + [m.proto.body for m in at.markdown] + [c.proto.body for c in at.caption])
 
@@ -218,7 +223,9 @@ def test_app_runs_headless_on_both_products():
     first = _res(at)
     # First-year savings carry the rule. The verdict gives the present-value share by its horizon.
     assert "7.9% of first-year savings" in first
-    assert "Over the 36-month value check, it takes 7.6% of the present value of savings" in first
+    assert "Over 36 months, with savings discounted to today, it takes 7.6% of the present value of savings" in first
+    # The rule is spelled out before the verdict, and the quote is built up in its own waterfall.
+    assert "The price rule" in text_all(at) and "How the quote is built" in text_all(at)
     text = _all(at)
     # The question, the endpoints read as the API's size, the largest source in the chart subtitle.
     assert "what share of the buyer’s savings does this quote take?" in text
@@ -264,9 +271,9 @@ def test_assumptions_tab_changes_the_verdict_and_resets():
         assert heading in text
     # A tighter rule moves the verdict and the settings line counts the change.
     at.number_input(key="tab_rule").set_value(5.0).run()
-    assert not at.exception and "rule 5%" in _res(at) and "1 assumption changed" in _res(at)
+    assert not at.exception and "5% price rule" in _res(at) and "1 assumption changed" in _res(at)
     next(b for b in at.button if b.label == "Reset these assumptions").click().run()
-    assert "assumption changed" not in _res(at) and "rule 50%" in _res(at)
+    assert "assumption changed" not in _res(at) and "50% rule" in _res(at)
     # A float that drifts by rounding after + then - is not a changed assumption.
     from ui.unit_fields import defaults_for
 
@@ -280,15 +287,16 @@ def test_other_tabs_render_and_name_no_client():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
-    for tab, text in (("Seats or units", "Why per SDK and not per engineer seat"), ("Method", "Choices built in")):
+    for tab, text in (("Seats", "Per SDK against per engineer seat"), ("Method", "Choices built in")):
         at.session_state["tab"] = tab
         at.run()
         assert not at.exception and text in _all(at), tab
         assert "Stainless" not in _all(at)
-    at.session_state["tab"] = "Seats or units"
+    at.session_state["tab"] = "Seats"
     at.run()
     # No slider: the table shows the default correlation and the point where seats catch up.
-    assert not at.slider and "Out of line at 0.6, seed 42" in _all(at) and "At 0.8, seed 42" in _all(at)
+    assert not at.slider and "Out of line at 0.6" in _all(at) and "At 0.8" in _all(at)
+    assert "seed" not in _all(at).lower()
     at.session_state["tab"] = "Method"
     at.run()
     assert "Every tier for this buyer" in _all(at) and "No: Basic allows up to 2 SDKs" in _all(at)
@@ -304,3 +312,14 @@ def test_other_tabs_render_and_name_no_client():
     at.run()
     assert not at.exception and "tickets typed SDKs prevent" not in _all(at)
     assert "pass without review, which these inputs assume" in _all(at)
+
+
+def test_seat_comparison_shows_on_both_products():
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
+    at.segmented_control(key="p").set_value("Document extraction API").run()
+    at.session_state["tab"] = "Seats"
+    at.run()
+    assert not at.exception and "uses the SDK generator example" in _all(at) and "Out of line at 0.6" in _all(at)
