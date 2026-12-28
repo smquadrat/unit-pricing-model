@@ -91,6 +91,7 @@ SHORT = {
     "setup": "Setup cost",
 }
 
+
 def plural(n: int, unit: Any) -> str:
     """The unit name for a count: 1 SDK, 3 SDKs."""
     return unit.primary if n == 1 else unit.primary_plural
@@ -146,8 +147,7 @@ def on_reset() -> None:
 
 
 FOOTER_NOTE = (
-    "Structure follows a quoting and ROI model I built while consulting for a developer-tools company that sells "
-    "SDK generation."
+    "Structure follows a quoting and ROI model I built while consulting for a developer-tools company that sells SDK generation."
 )
 
 
@@ -158,8 +158,9 @@ def input_problem(product: str, v: dict[str, Any]) -> str | None:
     return None
 
 
-def assumptions_tab(top_html: str, product: str, dflt: dict[str, Any]) -> None:
-    """Every value the product sets, editable, under the verdict or the message that replaces it."""
+def assumptions_tab(top_html: str, product: str, dflt: dict[str, Any], end_html: str = "") -> None:
+    """Every value the product sets, editable, under the verdict or the message that replaces it. `end_html` repeats a
+    message just above Reset, where a change near the bottom of the tab is made."""
     with tabs[1]:
         if not tabs[1].open:
             return
@@ -176,15 +177,25 @@ def assumptions_tab(top_html: str, product: str, dflt: dict[str, Any]) -> None:
             for i in range(0, len(fs), 3):
                 for col, f in zip(st.columns(3), fs[i : i + 3]):
                     render(f, dflt, col)
+        if end_html:
+            st.html(end_html)
         st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
 
 
+AFTER_FIX = "The verdict, numbers and charts come back as soon as these inputs can be priced together."
+
+
 def stop_with(message: str, result_area: Any, product: str, dflt: dict[str, Any]) -> None:
-    """Inputs that cannot be priced: say why where the result goes, keep every input on screen, then stop."""
-    box = T.problem_block(message)
+    """Inputs that cannot be priced: say why where the result goes, keep every input on screen, then stop.
+    Every tab says the same, so none is left blank."""
+    box = T.problem_block(message, AFTER_FIX)
     with result_area:
         st.html(box)
-    assumptions_tab(box, product, dflt)
+    assumptions_tab(box, product, dflt, end_html=box)
+    for later in (tabs[2], tabs[3]):
+        with later:
+            if later.open:
+                st.html(T.problem_block(message, "This tab shows once the inputs can be priced together."))
     st.html(T.footer(FOOTER_NOTE, LINKS))
     st.stop()
 
@@ -262,13 +273,9 @@ with tabs[0]:
         "review": lambda x: f"{_n(x)} minute{'' if float(x) == 1 else 's'} to review a flagged page",
     }
     shown_fixed = [
-        fixed_phrases[f.key](values[f.key])
-        for f in FIELDS
-        if f.key in fixed_phrases and f.where == "tab" and f.applies(product)
+        fixed_phrases[f.key](values[f.key]) for f in FIELDS if f.key in fixed_phrases and f.where == "tab" and f.applies(product)
     ]
-    fixed_slot.html(
-        T.note("Set for this example: " + ", ".join(shown_fixed) + ". Change these and more on the Assumptions tab.")
-    )
+    fixed_slot.html(T.note("Set for this example: " + ", ".join(shown_fixed) + ". Change these and more on the Assumptions tab."))
 
     problem = input_problem(product, values)
     if problem:
@@ -315,17 +322,19 @@ with tabs[0]:
     how_desk, how_phone = T.how_block(
         "The price rule",
         [
-            f"A quote passes when it takes no more than {pct0(rule)} of the buyer’s first-year savings. Savings are the "
-            "staff hours the product saves, valued at the buyer’s hourly cost. Revenue the buyer might gain never "
-            "counts.",
-            f"<b>{WITHIN}:</b> the quote leaves the buyer most of the value. <b>{OVER}:</b> the price takes more "
-            f"than the rule allows. <b>{NO_SAVINGS}:</b> these inputs save the buyer nothing.",
+            f"A quote passes when it takes no more than {pct0(rule)} of the buyer’s first-year savings: the staff hours "
+            "the product saves, valued at the buyer’s hourly cost. Revenue the buyer might gain never counts. "
+            f"<b>{WITHIN}:</b> at or under {pct0(rule)}. <b>{OVER}:</b> above it. <b>{NO_SAVINGS}:</b> these inputs "
+            "save the buyer nothing. <b>Tier not allowed:</b> the buyer needs more than the chosen tier covers.",
         ],
     )
     with result_area:
-        st.html(how_desk)
-        st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, line.detail, settings_short))
-        st.html(how_phone)
+        # One element, so the page adds no gap between the parts (the phone copy of the rule is hidden on desktop).
+        st.html(
+            how_desk
+            + T.result_block(line.chip, line.tone, line.sentence, flip, settings, line.detail, settings_short)
+            + how_phone
+        )
 
     with right:
         fence = s.fence(q.tier)
@@ -369,7 +378,7 @@ with tabs[0]:
                 y=[x[0] for x in build],
                 x=[x[1] for x in build],
                 measure=[x[2] for x in build],
-                text=T.waterfall_labels([x[1] for x in build], [x[2] for x in build], exact=True),
+                text=(build_labels := T.waterfall_labels([x[1] for x in build], [x[2] for x in build], exact=True)),
                 textposition="outside",
                 textfont=dict(color=T.INK),
                 connector=dict(line=dict(color=T.RULE, width=1)),
@@ -383,7 +392,8 @@ with tabs[0]:
         )
         T.base_layout(qf, height=60 + 30 * len(build), showlegend=False)
         qf.update_yaxes(autorange="reversed", showgrid=False)
-        q_hi = max(q.annual, build[0][1]) * 1.45  # room for the exact-dollar labels, a phone included
+        # Room for the exact-dollar labels past the longest bar, a phone with long step names included.
+        q_hi = max(q.annual, build[0][1], 1.0) * 1.6
         q_step = 10 ** math.floor(math.log10(q_hi / 2))
         while q_hi / q_step > 5:
             q_step *= 2
@@ -391,7 +401,7 @@ with tabs[0]:
         qf.update_xaxes(
             range=[0, q_hi],
             tickvals=q_ticks,
-            ticktext=[money(t_) for t_ in q_ticks],
+            ticktext=T.tick_labels(q_ticks, build_labels),
             tickangle=0,
             title=T.axis_title("Dollars a year"),
         )
@@ -422,7 +432,7 @@ with tabs[0]:
                     y=[x[0] for x in steps],
                     x=[x[1] for x in steps],
                     measure=[x[2] for x in steps],
-                    text=T.waterfall_labels([x[1] for x in steps], [x[2] for x in steps]),
+                    text=(step_labels := T.waterfall_labels([x[1] for x in steps], [x[2] for x in steps])),
                     textposition="outside",
                     textfont=dict(color=T.INK),
                     connector=dict(line=dict(color=T.RULE, width=1)),
@@ -469,7 +479,7 @@ with tabs[0]:
                     y=[x[0] for x in steps],
                     x=[x[1] for x in steps],
                     measure=[x[2] for x in steps],
-                    text=T.waterfall_labels([x[1] for x in steps], [x[2] for x in steps]),
+                    text=(step_labels := T.waterfall_labels([x[1] for x in steps], [x[2] for x in steps])),
                     textposition="outside",
                     textfont=dict(color=T.INK),
                     connector=dict(line=dict(color=T.RULE, width=1)),
@@ -536,7 +546,7 @@ with tabs[0]:
         fig.update_xaxes(
             range=[lo, hi],
             tickvals=ticks,
-            ticktext=[money(t_) for t_ in ticks],
+            ticktext=T.tick_labels(ticks, step_labels),
             tickangle=0,
             title=T.axis_title("Dollars, first year"),
         )
@@ -552,11 +562,7 @@ with tabs[0]:
         if key:
             st.html(key)
         assumed_label = "faster processing" if s.kind == "document" else "faster user growth"
-        st.html(
-            T.note(
-                f"Revenue the buyer might gain from {assumed_label} never counts toward the rule. Method shows it."
-            )
-        )
+        st.html(T.note(f"Revenue the buyer might gain from {assumed_label} never counts toward the rule. Method shows it."))
 
     # ---------------------------------------------------------------- what moves savings
     st.html('<div class="wb-hr"></div>')
@@ -598,9 +604,7 @@ with tabs[0]:
         chain_note = ""
         if same and s.kind == "sdk":
             share = src.get("maintenance", 0.0) / test["savings"] if test["savings"] else 0.0
-            chain_note = (
-                f" API calls, issue rate and hours per issue multiply, so they share one bar ({pct0(share)} of savings)."
-            )
+            chain_note = f" API calls, issue rate and hours per issue multiply, so they share one bar ({pct0(share)} of savings)."
         st.caption(
             f"Change in {phrase} ({money(base)}) when each input moves 10%. Counts such as {unit.primary_plural} move by "
             f"one, so their bars can run longer. Inputs marked Assumptions tab can be changed on that tab.{chain_note}"
@@ -611,9 +615,7 @@ with tabs[0]:
 # Assumptions: every value set for the product, editable, with the verdict on top
 # --------------------------------------------------------------------------
 
-assumptions_tab(
-    T.result_block(line.chip, line.tone, line.sentence, "", settings, line.detail, settings_short), product, dflt
-)
+assumptions_tab(T.result_block(line.chip, line.tone, line.sentence, "", settings, line.detail, settings_short), product, dflt)
 
 # --------------------------------------------------------------------------
 # Other tabs: rendered only when open
@@ -632,7 +634,7 @@ with tabs[2]:
             "share of savings or less than half of it."
         )
         if s.kind != "sdk":
-            st.html(T.note("This comparison uses the SDK generator example, since seats only make sense there."))
+            st.html(T.note("This comparison uses the SDK generator example, since engineer seats only make sense there."))
         dj = json.dumps(data if s.kind == "sdk" else build_data("sdk", defaults_for("sdk")))
         link = 0.6
         r = cached_compare(dj, link)
@@ -665,15 +667,17 @@ with tabs[2]:
                 annotation_position=pos,
                 annotation_font=dict(color=T.MUTED, size=12),
             )
-        T.base_layout(fig, height=300, legend=dict(orientation="h", y=-0.25, x=0))
-        fig.update_layout(margin=dict(t=40))
-        fig.update_yaxes(tickformat=".0%", rangemode="tozero", title=T.axis_title("Buyers priced out of line"))
-        fig.update_xaxes(title=T.axis_title("How closely engineering headcount tracks API usage (correlation, 0 to 1)"))
+        # Legend under the axis title, and headroom above the lines so the dashed-line labels sit clear of them.
+        T.base_layout(fig, height=340, legend=dict(orientation="h", y=-0.42, x=0))
+        fig.update_layout(margin=dict(t=30, b=10))
+        top = max(max(x[k] for x in rows_s) for k in ("seat", "per_sdk", "layered"))
+        fig.update_yaxes(tickformat=".0%", range=[0, top * 1.3], title=T.axis_title("Buyers priced out of line"))
+        # Two lines, so the title fits at phone width.
+        fig.update_xaxes(title=T.axis_title("How closely engineering headcount<br>tracks API usage (correlation, 0 to 1)"))
         st.html(
             T.chart_title(
                 "Buyers out of line, by how closely headcount follows API usage",
-                f"One random sample of {se['buyers']:,.0f} buyers. Dashed lines mark this example and where seats "
-                "catch up.",
+                f"One random sample of {se['buyers']:,.0f} buyers. Dashed lines mark this example and where seats catch up.",
             )
         )
         st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch")
@@ -682,15 +686,9 @@ with tabs[2]:
             pd.DataFrame(
                 {
                     "Scheme": [names[k] for k in ("layered", "per_sdk", "seat")],
-                    f"Out of line at {link:g}": [
-                        pct1(r["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
-                    ],
+                    f"Out of line at {link:g}": [pct1(r["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")],
                     **(
-                        {
-                            f"At {cross:g}": [
-                                pct1(r_cross["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
-                            ]
-                        }
+                        {f"At {cross:g}": [pct1(r_cross["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")]}
                         if r_cross is not None and cross is not None
                         else {}
                     ),

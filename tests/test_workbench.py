@@ -323,3 +323,33 @@ def test_seat_comparison_shows_on_both_products():
     at.session_state["tab"] = "Seats"
     at.run()
     assert not at.exception and "uses the SDK generator example" in _all(at) and "Out of line at 0.6" in _all(at)
+
+
+def test_no_tab_is_blank_when_inputs_cannot_be_priced():
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    for tab in ("Value check", "Assumptions", "Seats", "Method"):
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
+        at.number_input(key="new").set_value(0).run()
+        at.session_state["v_existing"] = 0
+        at.session_state["tab"] = tab
+        at.run()
+        page = _all(at)
+        assert not at.exception and "Set at least one SDK, new or already maintained." in page, tab
+        assert "come back as soon as" in page or "This tab shows once" in page, tab
+
+
+def test_quote_waterfall_leaves_room_for_its_labels():
+    # The exact-dollar label sits past the longest bar, so the axis runs well beyond it (a phone clipped $75,560).
+    pytest.importorskip("streamlit")
+    import json
+
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
+    at.session_state["p"] = "Document extraction API"
+    at.run()
+    spec = next(json.loads(c.proto.spec) for c in at.get("plotly_chart") if "quote_build" in c.proto.id)
+    xmax = spec["layout"]["xaxis"]["range"][1]
+    assert xmax >= 1.6 * max(spec["data"][0]["x"])
