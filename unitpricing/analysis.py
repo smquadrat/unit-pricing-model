@@ -23,14 +23,14 @@ INPUT_LABELS = {
     "onboarding_hours_per_new_user": "Onboarding hours per new user",
     "spec_changes_per_year": "API changes a year",
     "hours_per_spec_change_per_unit": "Hours per API change, per SDK",
-    "cost_per_hour": "Cost per hour of staff time",
+    "cost_per_hour": "Staff cost an hour",
     "discount_rate_per_month": "Discount rate a month",
     "document_types": "Document types",
     "setup_hours_per_document_type": "Setup hours per document type",
     "pages_per_month": "Pages a month",
     "page_growth_per_month": "Page growth a month",
     "minutes_per_page_manual": "Minutes to key a page by hand",
-    "straight_through_rate": "Share of pages no one touches",
+    "straight_through_rate": "Pages passing without review",
     "review_minutes_per_exception": "Minutes to review a flagged page",
 }
 

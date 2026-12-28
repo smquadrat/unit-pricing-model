@@ -241,8 +241,8 @@ def crossover(results: list[dict]) -> float | None:
 
 
 def _at_link(runs: list[dict], link: float) -> dict | None:
-    """The sweep run at this correlation, if the sweep has one. The app's slider also stops between sweep points
-    (0.1, 0.3, 0.5, 0.7), so callers compute those directly instead of assuming a match."""
+    """The sweep run at this correlation, if the sweep has one. Callers can ask for points between sweep points
+    such as 0.1, 0.3, 0.5, 0.7 and the crossover the app marks, so they compute those directly."""
     at = min(runs, key=lambda r: abs(r["headcount_link"] - link))
     return at if abs(at["headcount_link"] - link) < 1e-6 else None
 

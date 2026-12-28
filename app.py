@@ -10,6 +10,7 @@ secondary analyses live in the README and the command line.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +21,11 @@ import streamlit as st
 from ui import theme as T
 from ui.state import clear_all, current, load_values, render
 from ui.unit_fields import (
+    BY_KEY,
     FIELDS,
     LABEL_TO_PRODUCT,
+    MAPS,
     PRODUCT_LABELS,
-    basis_key,
     build_data,
     defaults_for,
 )
@@ -37,14 +39,13 @@ from unitpricing.narrative import (
     flip_line,
     flip_savings,
     hours_on_basis,
-    join_and,
     money,
     pct0,
     pct1,
     result_line,
 )
 from unitpricing.scenario import ScenarioError, from_dict
-from unitpricing.value import BASES, BASIS_LABELS, BASIS_PHRASES, LABELS, payment_factor, price_test, savings_by_source
+from unitpricing.value import BASIS_LABELS, BASIS_PHRASES, LABELS, price_test, savings_by_source
 
 ROOT = Path(__file__).parent
 APP_NAME = "Unit pricing and value check"
@@ -57,7 +58,6 @@ LINKS = [
     ("Deal review", "https://inference-cost-pricing.streamlit.app/?ref=unit-app"),
     ("Sales capacity", "https://sales-capacity-planning.streamlit.app/?ref=unit-app"),
 ]
-SHADES = [T.MUTED, T.GREY, T.LIGHT, T.SOFT]
 PRODUCT_BLURB = {
     "sdk": "SDK generator: a developer-tools product that generates SDKs for a buyer’s API, priced per SDK with an "
     "endpoint allowance per SDK. Savings are the engineering hours the buyer would otherwise spend.",
@@ -77,6 +77,17 @@ st.set_page_config(page_title=APP_NAME, layout="wide")
 st.html(T.CSS)
 
 
+# Chart labels short enough for a phone. The full names stay in the text and the sensitivity rows.
+SHORT = {
+    "build": "Building SDKs",
+    "maintenance": "Support issues",
+    "onboarding": "Onboarding users",
+    "spec_changes": "API change updates",
+    "entry": "Keying by hand",
+    "review": "Review cost",
+    "setup": "Setup cost",
+}
+
 def plural(n: int, unit: Any) -> str:
     """The unit name for a count: 1 SDK, 3 SDKs."""
     return unit.primary if n == 1 else unit.primary_plural
@@ -93,7 +104,7 @@ def tier_limits(t: Any, unit: Any) -> str:
 
 
 def differs(a: Any, b: Any) -> bool:
-    """True when a dialog value has moved off its default. Floats compare with a tolerance, so clicking + then -
+    """True when an Assumptions-tab value has moved off its default. Floats compare with a tolerance, so clicking + then -
     on a 0.01 step never reports a change."""
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         return abs(a - b) > 1e-9
@@ -118,6 +129,10 @@ def product_now() -> str:
 
 def on_product() -> None:
     load_values(FIELDS, defaults_for(product_now()))
+
+
+def on_reset_assumptions() -> None:
+    load_values([f for f in FIELDS if f.where == "tab"], defaults_for(product_now()))
 
 
 def on_reset() -> None:
@@ -150,7 +165,7 @@ def cached_sweep(data_json: str) -> tuple[list[dict[str, float]], float | None]:
 # --------------------------------------------------------------------------
 
 st.html(T.header(APP_NAME, [LINKS[0], LINKS[2]]))
-tabs = st.tabs(["Value check", "Seats or units", "Method"], key="tab", on_change="rerun")
+tabs = st.tabs(["Value check", "Assumptions", "Seats or units", "Method"], key="tab", on_change="rerun")
 
 with tabs[0]:
     head_l, head_r = st.columns([2, 1], vertical_alignment="bottom")
@@ -165,16 +180,9 @@ with tabs[0]:
     )
     product = product_now()
     dflt = defaults_for(product)
-    b_l, b_r = st.columns([1, 2.6], vertical_alignment="center")
-    b_l.segmented_control(
-        "Savings basis",
-        [BASIS_LABELS[x] for x in BASES],
-        default=BASIS_LABELS["first_year"],
-        key="basis",
-        label_visibility="collapsed",
-    )
-    basis = basis_key(st.session_state.get("basis"))
-    b_r.html(T.note(PRODUCT_BLURB[product]))
+    # First-year savings are the basis for the rule. The verdict also states the present-value share.
+    basis = "first_year"
+    st.html(T.note(PRODUCT_BLURB[product]))
     result_area = st.container()
     left, right = st.columns([1, 2], gap="medium")
 
@@ -182,20 +190,37 @@ with tabs[0]:
         derived_slot = st.empty()
         bench = [f for f in FIELDS if f.where == "bench" and f.applies(product)]
         values: dict[str, Any] = {}
-        for group, tag in (("Deal", ""), ("Buyer’s work", "the buyer’s own figures, synthetic here")):
+        for group, tag in (("Deal", ""), ("Buyer’s work", "the buyer’s own figures")):
             st.html(T.group_label(group, tag))
             fs = [f for f in bench if f.group == group]
             for i in range(0, len(fs), 2):
                 cols = st.columns(2)
                 for col, f in zip(cols, fs[i : i + 2]):
                     values[f.key] = render(f, dflt, col)
-        bt1, bt2 = st.columns(2)
-        open_dialog = bt1.button("All assumptions", width="stretch")
-        bt2.button("Reset", on_click=on_reset, width="stretch")
+        fixed_slot = st.empty()
+        st.button("Reset", on_click=on_reset, width="stretch")
 
     for f in FIELDS:
         if f.key not in values:
             values[f.key] = current(f, dflt)
+
+    def _n(x: Any) -> str:
+        return f"{float(x):,g}"
+
+    fixed_phrases = {
+        "calls": lambda x: f"{_n(x)}M API calls a month",
+        "hpi": lambda x: f"{_n(x)} hour{'' if float(x) == 1 else 's'} per support issue",
+        "users": lambda x: f"{_n(x)} developer users",
+        "review": lambda x: f"{_n(x)} minute{'' if float(x) == 1 else 's'} to review a flagged page",
+    }
+    shown_fixed = [
+        fixed_phrases[f.key](values[f.key])
+        for f in FIELDS
+        if f.key in fixed_phrases and f.where == "tab" and f.applies(product)
+    ]
+    fixed_slot.html(
+        T.note("Set for this example: " + ", ".join(shown_fixed) + ". Change these and more on the Assumptions tab.")
+    )
 
     data = build_data(product, values)
     try:
@@ -214,23 +239,12 @@ with tabs[0]:
     b = s.effective_buyer
     phrase = BASIS_PHRASES[basis]
 
-    changed = [f for f in FIELDS if f.where == "dialog" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
-    settings = (
-        f"Basis: {phrase} · rule {pct0(rule)}"
-        + (
-            f" · {b.months}-month value check · {b.discount_rate_per_month * 100:g}% a month discount rate"
-            if basis == "present_value"
-            else ""
-        )
-        + (f" · {len(changed)} other assumption{'s' if len(changed) > 1 else ''} changed" if changed else "")
-    )
+    changed = [f for f in FIELDS if f.where == "tab" and f.key in dflt and differs(values.get(f.key), dflt[f.key])]
+    n_changed = f" · {len(changed)} assumption{'s' if len(changed) > 1 else ''} changed" if changed else ""
+    settings = f"Basis: {phrase} · rule {pct0(rule)}{n_changed}"
     settings_short = f"{BASIS_LABELS[basis]} · {pct0(rule)} rule" + (f" · {len(changed)} changed" if changed else "")
     hrs = hours_on_basis(v, basis)
-    hours_note = (
-        f"year one: {hrs:,.0f} hours × {dollars(b.cost_per_hour)}"
-        if basis == "first_year"
-        else f"{hrs:,.0f} hours over {b.months} months, discounted"
-    )
+    hours_note = f"year one: {hrs:,.0f} hours × {dollars(b.cost_per_hour)}"
     if s.kind == "sdk":
         derived = (
             f"{s.units_needed} {plural(s.units_needed, s.units)}, each covering the API’s {s.secondary_used:,.4g} endpoints. "
@@ -249,16 +263,10 @@ with tabs[0]:
 
     with result_area:
         st.html(T.result_block(line.chip, line.tone, line.sentence, flip, settings, line.detail, settings_short))
-        lead_note = f" {LABELS[lead]} carries {pct0(lead_share)} of them." if lead and test["savings"] > 0 else ""
-        st.html(T.note(f"Synthetic buyer. Savings are modeled from its inputs, not measured.{lead_note}"))
 
     with right:
         fence = s.fence(q.tier)
-        allowed_note = (
-            f"a year: {pct0(rule)} of present-value savings ÷ {payment_factor(v, basis):.2f} payments"
-            if basis == "present_value"
-            else "a year"
-        )
+        allowed_note = "a year"
         st.html(
             T.kpi_grid(
                 [
@@ -286,9 +294,9 @@ with tabs[0]:
                 )
             )
             steps = [
-                (LABELS["entry"], src.get("entry", 0.0), "relative"),
-                ("Less " + LABELS["review"].lower(), src.get("review", 0.0), "relative"),
-                ("Less " + LABELS["setup"].lower(), src.get("setup", 0.0), "relative"),
+                (SHORT["entry"], src.get("entry", 0.0), "relative"),
+                (SHORT["review"], src.get("review", 0.0), "relative"),
+                (SHORT["setup"], src.get("setup", 0.0), "relative"),
                 ("Net savings", test["savings"], "total"),
             ]
             fig = go.Figure(
@@ -331,29 +339,36 @@ with tabs[0]:
             st.html(
                 T.chart_title(
                     f"Savings by source, {phrase}, against the quote",
-                    "Hours the buyer’s engineers would otherwise spend, valued at their cost.",
+                    "Hours the buyer’s engineers would otherwise spend, valued at their cost."
+                    + (f" {LABELS[lead]} is {pct0(lead_share)} of the total." if lead and test["savings"] > 0 else ""),
                 )
             )
-            fig = go.Figure()
+            # The same waterfall as document extraction: each source starts where the last ended, then the total.
             order = sorted(src, key=lambda k: src[k], reverse=True)
-            for i, k in enumerate(order):
-                fig.add_trace(
-                    go.Bar(
-                        y=["Modeled savings"],
-                        x=[src[k]],
-                        orientation="h",
-                        name=f"{LABELS[k]} {money(src[k])}",
-                        marker_color=SHADES[i % len(SHADES)],
-                        marker_line=dict(color=T.WHITE, width=1),
-                        hovertemplate=f"{LABELS[k]}: %{{x:$,.0f}}<extra></extra>",
-                    )
+            steps = [(SHORT[k], src[k], "relative") for k in order] + [("Modeled savings", test["savings"], "total")]
+            fig = go.Figure(
+                go.Waterfall(
+                    orientation="h",
+                    y=[x[0] for x in steps],
+                    x=[x[1] for x in steps],
+                    measure=[x[2] for x in steps],
+                    text=[money(x[1]) for x in steps],
+                    textposition="outside",
+                    textfont=dict(color=T.INK),
+                    connector=dict(line=dict(color=T.RULE, width=1)),
+                    increasing=dict(marker=dict(color=T.GREY)),
+                    decreasing=dict(marker=dict(color=T.LIGHT)),
+                    totals=dict(marker=dict(color=T.MUTED)),
+                    hovertemplate="%{y}: %{x:$,.0f}<extra></extra>",
+                    cliponaxis=False,
+                    showlegend=False,
                 )
+            )
             fig.add_trace(
                 go.Bar(
                     y=["The quote"],
                     x=[quote_basis],
                     orientation="h",
-                    name="The quote",
                     marker_color=T.INK,
                     text=[quote_text],
                     textposition="outside",
@@ -362,10 +377,9 @@ with tabs[0]:
                     hovertemplate="The quote: %{x:$,.0f}<extra></extra>",
                 )
             )
-            top = max(test["savings"], quote_basis) * 1.15
+            top = max(test["savings"], quote_basis, allowed_line) * 1.3
             lo = 0.0
-            T.base_layout(fig, height=150, barmode="stack", showlegend=False)
-            key = T.legend([(f"{LABELS[k]} {money(src[k])}", SHADES[i % len(SHADES)]) for i, k in enumerate(order)])
+            T.base_layout(fig, height=250, showlegend=False)
             fig.update_yaxes(autorange="reversed", showgrid=False)
         if test["has_savings"]:
             f_s = flip_savings(q.annual, v, basis, rule)
@@ -396,21 +410,20 @@ with tabs[0]:
                     yanchor="bottom",
                 )
         fig.update_layout(margin=dict(t=30, b=4))
-        fig.update_xaxes(tickprefix="$", tickformat="~s", range=[lo, max(top, 1.0)])
+        hi = max(top, 1.0)
+        step = 10 ** math.floor(math.log10(hi / 2))
+        while hi / step > 5:
+            step *= 2
+        ticks = [i * step for i in range(math.ceil(lo / step), math.floor(hi / step) + 1)]
+        # Uppercase K and M, like every other number in the app.
+        fig.update_xaxes(range=[lo, hi], tickvals=ticks, ticktext=[money(t_) for t_ in ticks], tickangle=0)
         st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch")
         if key:
             st.html(key)
-        pv_note = (
-            f" The quote bar is the present value of {b.months // 12} yearly payments "
-            f"({payment_factor(v, basis):.2f} times the annual quote)."
-            if basis == "present_value"
-            else ""
-        )
         assumed_label = "faster processing" if s.kind == "document" else "faster user growth"
         st.html(
             T.note(
-                f"Revenue the buyer might gain from {assumed_label} is kept apart and never counts toward the rule. "
-                f"The Method tab shows it.{pv_note}"
+                f"Revenue the buyer might gain from {assumed_label} never counts toward the rule. Method shows it."
             )
         )
 
@@ -419,7 +432,6 @@ with tabs[0]:
     st.markdown(f"#### Which inputs move {phrase}")
     swings_all = sensitivity(b, 0.10, basis)
     swings = [w for w in swings_all if max(abs(w.low_change), abs(w.high_change)) > 1e-9]
-    no_effect = [w.label for w in swings_all if w not in swings]
     if not swings or swings[0].base_npv == 0:
         st.info("No modeled savings with these inputs, so there is nothing to move.")
     else:
@@ -427,13 +439,24 @@ with tabs[0]:
         # Traffic, issue rate and hours per issue multiply into one support term, so they move savings identically.
         chain = [w for w in swings if w.field in SUPPORT_CHAIN]
         same = len(chain) > 1 and max(w.high_change for w in chain) - min(w.high_change for w in chain) < 1e-9
+        # Inputs that are not on the first screen are marked, so nobody looks for a control that isn't there.
+        on_screen = {
+            path.split(".")[-1] for k_, (path, _) in MAPS[product].items() if k_ in BY_KEY and BY_KEY[k_].where == "bench"
+        }
         rows_s = []
         for w in swings:
             if same and w.field in SUPPORT_CHAIN:
                 if w is chain[0]:
-                    rows_s.append(("Support work: calls × issue rate × hours per issue", w.low_change, w.high_change))
+                    rows_s.append(
+                        (
+                            "Support work: calls × issue rate × hours per issue · calls and hours on Assumptions tab",
+                            w.low_change,
+                            w.high_change,
+                        )
+                    )
                 continue
-            rows_s.append((w.label, w.low_change, w.high_change))
+            rows_s.append((w.label + ("" if w.field in on_screen else " · Assumptions tab"), w.low_change, w.high_change))
+        rows_s = rows_s[:5]  # the five that move savings most
 
         def swing_text(x_: float) -> str:
             return f"{x_:+.1%} ({'+' if x_ >= 0 else '−'}{money(abs(x_) * base)})".replace("-", "−") if x_ else ""
@@ -443,49 +466,40 @@ with tabs[0]:
         chain_note = ""
         if same and s.kind == "sdk":
             share = src.get("maintenance", 0.0) / test["savings"] if test["savings"] else 0.0
-            chain_note = (
-                f" API calls, the issue rate and hours per issue multiply into one support term, so they share one bar. "
-                f"That chain carries {pct0(share)} of {phrase}. The issue rate behind it is an assumption about how "
-                "many tickets typed SDKs prevent."
-            )
+            chain_note = f" API calls, issue rate and hours per issue multiply, so they share one bar ({pct0(share)} of savings)."
         st.caption(
-            f"Change in {phrase} ({money(base)} now) when each input is 10% lower or higher. Counts such as the number "
-            f"of {unit.primary_plural} move by one, a larger step than 10% when there are fewer than ten, so their bars "
-            f"run longer than a 10% change would.{chain_note}"
-            + (f" {join_and(no_effect)} {'has' if len(no_effect) == 1 else 'have'} no effect on this basis." if no_effect else "")
+            f"Change in {phrase} ({money(base)}) when each input moves 10%. Counts such as {unit.primary_plural} move by "
+            f"one, so their bars can run longer. Inputs marked Assumptions tab can be changed on that tab.{chain_note}"
         )
     st.html(T.note(NEXT_STEP[s.kind]))
 
-if open_dialog:
+# --------------------------------------------------------------------------
+# Assumptions: every value set for the product, editable, with the verdict on top
+# --------------------------------------------------------------------------
 
-    @st.dialog("All assumptions", width="large", on_dismiss="rerun")
-    def assumptions_dialog() -> None:
-        groups: list[str] = []
-        for f in FIELDS:
-            if f.where == "dialog" and f.applies(product) and f.group not in groups:
-                groups.append(f.group)
-        for group in groups:
-            st.markdown(f"**{group}**")
-            fs = [f for f in FIELDS if f.where == "dialog" and f.group == group and f.applies(product)]
-            for i in range(0, len(fs), 3):
-                cols = st.columns(3)
-                for col, f in zip(cols, fs[i : i + 3]):
-                    render(f, dflt, col)
-        st.caption(
-            "Assumed value feeds only the assumed figure in Method. It never moves modeled savings or the rule. Any "
-            "change here shows on the first screen as another assumption changed."
+with tabs[1]:
+    if tabs[1].open:
+        st.html(T.result_block(line.chip, line.tone, line.sentence, "", settings, line.detail, settings_short))
+        st.html(
+            T.note(
+                "Each product sets these values for its buyer. Change any of them and the verdict above updates. "
+                "Assumed value never counts toward the rule."
+            )
         )
-        if st.button("Done", type="primary"):
-            st.rerun()
-
-    assumptions_dialog()
+        for group in dict.fromkeys(f.group for f in FIELDS if f.where == "tab" and f.applies(product)):
+            st.markdown(f"##### {group}")
+            fs = [f for f in FIELDS if f.where == "tab" and f.group == group and f.applies(product)]
+            for i in range(0, len(fs), 3):
+                for col, f in zip(st.columns(3), fs[i : i + 3]):
+                    render(f, dflt, col)
+        st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
 
 # --------------------------------------------------------------------------
 # Other tabs: rendered only when open
 # --------------------------------------------------------------------------
 
-with tabs[1]:
-    if tabs[1].open:
+with tabs[2]:
+    if tabs[2].open:
         if s.kind != "sdk":
             st.info("The seat comparison runs on the SDK generator. Switch the product on the first tab.")
         else:
@@ -499,9 +513,10 @@ with tabs[1]:
                 "share of savings or less than half of it."
             )
             dj = json.dumps(data)
-            link = round(st.slider("How closely headcount follows API scale (correlation)", 0.0, 1.0, 0.6, 0.1, key="link"), 2)
+            link = 0.6
             r = cached_compare(dj, link)
             rows_s, cross = cached_sweep(dj)
+            r_cross = cached_compare(dj, cross) if cross is not None else None
             fig = go.Figure()
             for k, color, name in (
                 ("seat", T.INK, "Per engineer seat"),
@@ -515,20 +530,27 @@ with tabs[1]:
                     mode="lines+markers",
                     line=dict(color=color, width=2.5),
                 )
-            fig.add_vline(
-                x=link,
-                line=dict(color=T.MUTED, width=1.5, dash="dash"),
-                annotation_text=f"Slider: {link:g}",
-                annotation_position="top",
-                annotation_font=dict(color=T.MUTED, size=12),
-            )
+            # The default's label sits left of its line and the catch-up label right of its, so they never meet.
+            for x_, txt, pos in (
+                (link, f"Default {link:g}", "top left"),
+                (cross, f"Seats catch up: {cross:g}" if cross else "", "top right"),
+            ):
+                if x_ is None:
+                    continue
+                fig.add_vline(
+                    x=x_,
+                    line=dict(color=T.MUTED, width=1.5, dash="dash"),
+                    annotation_text=txt,
+                    annotation_position=pos,
+                    annotation_font=dict(color=T.MUTED, size=12),
+                )
             T.base_layout(fig, height=300, legend=dict(orientation="h", y=-0.25, x=0))
             fig.update_layout(margin=dict(t=40))
             fig.update_yaxes(tickformat=".0%", rangemode="tozero")
             st.html(
                 T.chart_title(
                     "Buyers out of line, by how closely headcount follows API scale",
-                    "Seed 42. The dashed line marks the slider.",
+                    "Seed 42. Dashed lines mark the default correlation and where seats catch up.",
                 )
             )
             st.plotly_chart(fig, config=T.PLOT_CONFIG, width="stretch")
@@ -540,6 +562,15 @@ with tabs[1]:
                         f"Out of line at {link:g}, seed 42": [
                             pct1(r["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
                         ],
+                        **(
+                            {
+                                f"At {cross:g}, seed 42": [
+                                    pct1(r_cross["schemes"][k]["out_of_line"]) for k in ("layered", "per_sdk", "seat")
+                                ]
+                            }
+                            if r_cross is not None and cross is not None
+                            else {}
+                        ),
                         f"Across {se['seeds']:.0f} seeds at 0.6": [
                             f"{pct0(se['layered_low'])} to {pct0(se['layered_high'])}",
                             f"{pct0(se['per_sdk_low'])} to {pct0(se['per_sdk_high'])}",
@@ -557,8 +588,8 @@ with tabs[1]:
                 "work, so the comparison shows how pricing behaves under that premise and cannot test it."
             )
 
-with tabs[2]:
-    if tabs[2].open:
+with tabs[3]:
+    if tabs[3].open:
         ev = cached_checks()
         ce = CHECK_EVIDENCE
         iso = (
@@ -637,22 +668,23 @@ with tabs[2]:
             "- **Two bases.** First year counts the build month and the next 12 months. Present value discounts every "
             "month of the value check. The quote is then compared as the present value of one payment at the start of "
             "each year.\n"
-            "- **The rule.** A quote passes when it takes no more than the rule’s share of modeled savings on the "
-            "chosen basis. The price the rule allows is that share, per year.\n"
+            "- **The rule.** A quote passes when it takes no more than the rule’s share of first-year savings. The "
+            "price the rule allows is that share, per year. The verdict also gives the share of present-value "
+            "savings.\n"
             f"- **Assumed value.** Revenue the buyer might gain is kept apart: {money(v.assumed_revenue_npv)} in "
             "present value for these inputs. It never counts toward the rule."
         )
         st.markdown("#### Choices built in")
         st.markdown(
             "- The price test counts staff time only, so revenue upside cannot rescue a weak price.\n"
-            "- First year is the default basis, so later growth cannot flatter an annual quote.\n"
+            "- The rule uses first-year savings, so later growth cannot flatter an annual quote.\n"
             f"- The quote is per {unit.primary}, a unit both sides can count. A fairer unit the vendor cannot meter "
             "is not a usable price.\n"
             "- Volume discounts are graduated and never touch overage, so adding a unit never lowers the price."
         )
         st.markdown("#### What the checks show and what they do not")
         st.markdown(
-            f"On {ce['sdk_buyers'] + ce['document_buyers']:,.0f} random synthetic buyers and {ce['quotes']:,.0f} random "
+            f"On {ce['sdk_buyers'] + ce['document_buyers']:,.0f} random buyers and {ce['quotes']:,.0f} random "
             f"quotes, {iso}, every quote "
             f"matched a plain-arithmetic recomputation, no buyer was offered a tier its fences exclude "
             f"({ev['fence_violations']} cases) and adding a unit, an endpoint or a page never lowered a quote. That tests the "
@@ -674,7 +706,7 @@ with tabs[2]:
 st.html(
     T.footer(
         "Structure follows a quoting and ROI model I built while consulting for a developer-tools company that sells "
-        "SDK generation. Every price, buyer input and output here is synthetic.",
+        "SDK generation.",
         LINKS,
     )
 )

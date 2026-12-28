@@ -41,9 +41,9 @@ Every price and buyer input in `scenarios/` is synthetic. The SDK scenario draws
 | Setup hours per document type | 40 | Synthetic |
 | Pages a month | 60,000 today, growing 1.5% a month | Synthetic |
 | Minutes to key a page by hand | 2, a field-heavy page such as a multi-line invoice | Synthetic |
-| Share of pages no one touches | 70%, as if measured in a pilot | Synthetic |
+| Pages passing without review | 70%, as if measured in a pilot | Synthetic |
 | Minutes to review a flagged page | 0.75 | Synthetic |
-| Cost per hour of staff time | $45, fully loaded | Synthetic |
+| Staff cost an hour | $45, fully loaded | Synthetic |
 | Assumed value per page | $0.05 | Synthetic |
 
 ## AI support agent (`scenarios/support_agent.json`)

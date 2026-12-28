@@ -110,8 +110,8 @@ def test_cost_probe_keeps_other_draws():
     assert [x.inputs.cost_per_hour for x in a] != [x.inputs.cost_per_hour for x in b]
 
 
-def test_probes_run_at_every_slider_value():
-    # The app's slider moves in 0.1 steps; the stored sweep has fewer points, so probes must not need an exact match.
+def test_probes_run_at_every_tenth():
+    # Correlations in 0.1 steps include points the stored sweep lacks, so probes must not need an exact match.
     from unitpricing.compare import probes
 
     sc = SDK

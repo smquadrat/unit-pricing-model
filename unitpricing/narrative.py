@@ -65,7 +65,11 @@ def _other_bases(annual: float, v: ValueResult, basis: str, rule: float) -> str:
             parts.append(f"{pct1(t['share'])} of {BASIS_PHRASES[b]}")
     if not parts:
         return ""
-    lead = "On the other basis" if len(others) == 1 else "On the other bases"
+    if others == ["present_value"] and v.flows:
+        # The app shows first-year savings only, so name the second figure by its horizon.
+        lead = f"Over the {len(v.flows) - 1}-month value check,"
+    else:
+        lead = "On the other basis" if len(others) == 1 else "On the other bases"
     return f"{lead} it takes {join_and(parts)}."
 
 

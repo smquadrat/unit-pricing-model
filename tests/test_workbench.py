@@ -209,38 +209,70 @@ def _all(at) -> str:
     return " ".join([h.proto.body for h in at.html] + [m.proto.body for m in at.markdown] + [c.proto.body for c in at.caption])
 
 
-def test_app_runs_headless_on_both_products_and_bases():
+def test_app_runs_headless_on_both_products():
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
     assert not at.exception
     first = _res(at)
-    assert "7.9% of first-year savings" in first and "On the other basis it takes 7.6% of the present value" in first
-    # The horizon and discount rate only matter on present value, so the first-year settings line leaves them out.
-    assert "discount rate" not in first
+    # First-year savings carry the rule. The verdict gives the present-value share by its horizon.
+    assert "7.9% of first-year savings" in first
+    assert "Over the 36-month value check, it takes 7.6% of the present value of savings" in first
     text = _all(at)
-    # The question, the product in words, the caveat beside the savings, the endpoints read as the API's size.
+    # The question, the endpoints read as the API's size, the largest source in the chart subtitle.
     assert "what share of the buyer’s savings does this quote take?" in text
-    assert "Synthetic buyer. Savings are modeled from its inputs, not measured. Handling support issues carries 59%" in text
     assert "3 SDKs, each covering the API’s 180 endpoints" in text
-    # The support chain is one bar, with its share stated.
+    assert "Handling support issues is 59% of the total" in text
+    # Each control carries its explanation. The values set elsewhere point to the Assumptions tab.
+    assert "Issues an engineer handles today that typed SDKs would prevent. Each one counts as saved." in text
+    assert "Set for this example: 25M API calls a month, 1 hour per support issue, 40,000 developer users" in text
+    # Synthetic is said once, in the header.
+    assert text.lower().count("synthetic") == 1
+    # The support chain is one bar, marked as partly set on the Assumptions tab. Rows set there say so.
     swing = next(h.proto.body for h in at.html if "wb-swing" in h.proto.body)
-    assert "Support work: calls × issue rate × hours per issue" in swing and "API calls a month" not in swing
-    assert "That chain carries 59% of first-year savings" in text
-    # Two bases only.
-    assert at.segmented_control(key="basis").options == ["First year", "Present value"]
-    at.segmented_control(key="basis").set_value("Present value").run()
-    assert "7.6% of the present value of savings" in _res(at) and "÷ 2.68 payments" in _all(at)
-    assert "On the other basis it takes 7.9% of first-year savings" in _res(at) and "discount rate" in _res(at)
-    # Reset returns to the first load, basis included.
+    assert "Support work: calls × issue rate × hours per issue · calls and hours on Assumptions tab" in swing
+    assert "User growth a month · Assumptions tab" in swing and "Staff cost an hour" in swing
+    # No basis switch.
+    assert "basis" not in [w.key for w in at.segmented_control]
+    # Reset returns to the first load.
+    at.number_input(key="new").set_value(4).run()
     next(b for b in at.button if b.label == "Reset").click().run()
     assert _res(at) == first
     # A tier the buyer's fences exclude is named in words.
     at.selectbox(key="tier").set_value("Basic").run()
     assert "Basic allows up to 2 SDKs" in _res(at)
     at.segmented_control(key="p").set_value("Document extraction API").run()
-    assert not at.exception and "Document extraction API: priced per document type" in _all(at)
+    text = _all(at)
+    assert not at.exception and "Document extraction API: priced per document type" in text
+    # The editable minutes per page is not listed as set for the example, and the waterfall names costs as costs.
+    assert "Set for this example: 0.75 minutes to review a flagged page." in text
+    assert "Review cost" in str([c.proto.spec for c in at.get("plotly_chart")])
+    assert "113%" not in text
+
+
+def test_assumptions_tab_changes_the_verdict_and_resets():
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180).run()
+    at.session_state["tab"] = "Assumptions"
+    at.run()
+    assert not at.exception
+    text = _all(at)
+    for heading in ("Buyer’s work", "Assumed value, kept apart", "Horizon and rule"):
+        assert heading in text
+    # A tighter rule moves the verdict and the settings line counts the change.
+    at.number_input(key="tab_rule").set_value(5.0).run()
+    assert not at.exception and "rule 5%" in _res(at) and "1 assumption changed" in _res(at)
+    next(b for b in at.button if b.label == "Reset these assumptions").click().run()
+    assert "assumption changed" not in _res(at) and "rule 50%" in _res(at)
+    # A float that drifts by rounding after + then - is not a changed assumption.
+    from ui.unit_fields import defaults_for
+
+    at.session_state["v_onb"] = defaults_for("sdk")["onb"] + 1e-12
+    at.run()
+    assert "changed" not in _res(at)
 
 
 def test_other_tabs_render_and_name_no_client():
@@ -255,21 +287,15 @@ def test_other_tabs_render_and_name_no_client():
         assert "Stainless" not in _all(at)
     at.session_state["tab"] = "Seats or units"
     at.run()
-    at.slider(key="link").set_value(0.7).run()
-    assert not at.exception and "Out of line at 0.7" in _all(at)
+    # No slider: the table shows the default correlation and the point where seats catch up.
+    assert not at.slider and "Out of line at 0.6, seed 42" in _all(at) and "At 0.8, seed 42" in _all(at)
     at.session_state["tab"] = "Method"
     at.run()
     assert "Every tier for this buyer" in _all(at) and "No: Basic allows up to 2 SDKs" in _all(at)
     assert "AI support agent" not in _all(at) and "AI coding" not in _all(at)
+    assert "Fixed for this example" not in _all(at)
     # Every fence a buyer can hit is on screen, endpoint limits included.
     assert "Up to 2 SDKs and 120 endpoints" in _all(at) and "Up to 6 SDKs and 600 endpoints" in _all(at)
-    assert "tickets typed SDKs prevent" in _all(at)
-    # A float that drifts by rounding after + then - is not a changed assumption.
-    from ui.unit_fields import defaults_for
-
-    at.session_state["v_onb"] = defaults_for("sdk")["onb"] + 1e-12
-    at.run()
-    assert "changed" not in _res(at)
     # The document buyer has no SDK support savings, so Method does not mention them.
     at.session_state["tab"] = "Value check"
     at.run()
