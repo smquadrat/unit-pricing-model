@@ -128,8 +128,8 @@ are {confirm}, so those are worth checking first.</p>
 <tr><td><b>Net hours saved</b></td><td class=n><b>{v.net_hours:,.0f}</b></td><td></td></tr></table>
 <h2>Price rule</h2>
 <p>The annual price is {first["share"]:.1%} of your first-year modeled savings ({money(first["savings"])}),
-so it {status} the {be["max_share"]:.0%} rule. On the other bases it is {others}. The rule allows
-{money(first["allowed_price"])} a year on first-year savings.</p>
+so it {status} the {be["max_share"]:.0%} rule. On the other {"basis" if len(tests) == 2 else "bases"} it is {others}.
+The rule allows {money(first["allowed_price"])} a year on first-year savings.</p>
 <p class="note">Assumed revenue from faster growth ({money(v.assumed_revenue_npv)} in present value) is not part of
 the price rule, because it rests on growth you would have to accept on trust.</p>
 </div></div>

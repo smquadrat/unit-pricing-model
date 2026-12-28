@@ -44,7 +44,7 @@ The same monthly hours give two bases a seller quotes against:
 - **First year:** month 0 plus months 1 to 12. This is the default, so growth in later years cannot flatter an annual quote.
 - **Present value:** every month discounted at the monthly rate (1% by default), month 0 undiscounted.
 
-The model also computes an average year (every month divided by the number of years) for the README tables and the seat comparison. It is not offered as a basis, because its share sits within a point of the first year's.
+The model also computes an average year (every month divided by the number of years) for the seat comparison. It is not offered as a basis, because its share sits within a point of the first year's.
 
 The quote is compared on the same basis. For the first year it is the annual quote. For present value it is the present value of one annual payment at the start of each year, so both sides are discounted. The rule passes a quote that takes no more than its share of savings (50% by default) and reports the annual price it allows: the share times savings, divided by the payment factor on present value. With no modeled savings, any price fails.
 

@@ -1,4 +1,4 @@
-"""Generated copy for the app: the result line, the nearest flip and the evidence figures.
+"""Generated copy for the app: the result line, the change that would flip the verdict and the evidence figures.
 
 Every number in these strings comes from the model results passed in. Tests check each figure
 against the model, check that the copy changes with the inputs and check the voice rules.

@@ -82,7 +82,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The app answers one question: what share of the buyer’s savings does this quote take? The first screen gives the price rule, the verdict and the change that would flip it, five explained controls, four numbers, a waterfall of the quote, a waterfall of savings by source against the quote and the five inputs that move savings most, each moved 10%. API calls, the support issue rate and hours per issue multiply into one support term, so they share one bar. The rule uses first-year savings. The verdict also gives the present-value share. Average year appears in this README’s tables below for reference. The Assumptions tab holds every other input, explained and editable. The Seats tab compares per-SDK pricing with seats on synthetic buyers, with one chart and one table. The Method tab holds the seven-step quote, every tier with its fence, the value-check formulas, the choices built in and where the model stops. Reset returns every input and the product to the first load. The number of SDKs or document types always comes from the buyer’s inputs, as do a document buyer’s pages, so the quote and the value check describe the same buyer. The AI-coding rerun, the probes behind the seat comparison and the AI support agent example stay in the command line and this README.
+The app answers one question: what share of the buyer’s savings does this quote take? The first screen gives the price rule, the verdict and the change that would flip it, five explained controls, four numbers, a waterfall of the quote, a waterfall of savings by source against the quote and the five inputs that move savings most, each moved 10%. API calls, the support issue rate and hours per issue multiply into one support term, so they share one bar. The rule uses first-year savings. The verdict also gives the present-value share. The Assumptions tab holds every other input, explained and editable. The Seats tab compares per-SDK pricing with seats on synthetic buyers, with one chart and one table. The Method tab holds the seven-step quote, every tier with its fence, the value-check formulas, the choices built in and where the model stops. Reset returns every input and the product to the first load. The number of SDKs or document types always comes from the buyer’s inputs, as do a document buyer’s pages, so the quote and the value check describe the same buyer. The AI-coding rerun, the probes behind the seat comparison and the AI support agent example stay in the command line and this README.
 
 From the command line, `--set` changes one input for a run without editing the file:
 
@@ -103,13 +103,13 @@ python -m unitpricing summary --set 'ai_coding={"study":"metr_2025","applies_to"
 
 A buyer adds three SDKs for an API with 180 endpoints.
 
-| Tier | Annual quote | First-year savings | Average year | Present value | May this buyer use it? |
-| --- | --- | --- | --- | --- | --- |
-| Basic | $23,472 | 6.8% | 6.1% | 6.5% | No: Basic allows up to 2 SDKs |
-| Standard | $27,432 | 7.9% | 7.1% | 7.6% | Yes |
-| Premium, no add-ons | $53,040 | 15.4% | 13.7% | 14.7% | Yes |
+| Tier | Annual quote | First-year savings | Present value | May this buyer use it? |
+| --- | --- | --- | --- | --- |
+| Basic | $23,472 | 6.8% | 6.5% | No: Basic allows up to 2 SDKs |
+| Standard | $27,432 | 7.9% | 7.6% | Yes |
+| Premium, no add-ons | $53,040 | 15.4% | 14.7% | Yes |
 
-Savings come to $345,183 in the first year, $387,962 in an average year and $963,907 in present value. The first year is the default basis, so later growth cannot flatter an annual quote. On present value, the three yearly payments are discounted too. Standard passes the 50% rule on every basis. First-year savings would have to fall 84%, to $54,864, before its quote reached the rule. A share this low can mean the price is too low or the savings inputs too generous. The app says so.
+Savings come to $345,183 in the first year and $963,907 in present value. The first year is the default basis, so later growth cannot flatter an annual quote. On present value, the three yearly payments are discounted too. Standard passes the 50% rule on every basis. First-year savings would have to fall 84%, to $54,864, before its quote reached the rule. A share this low can mean the price is too low or the savings inputs too generous. The app says so.
 
 ![The Standard quote built step by step, from $550 per SDK a month to $27,432 a year](docs/diagrams/quote_steps.png)
 
@@ -145,7 +145,7 @@ A buyer processes 60,000 pages a month across four document types. In the synthe
 
 Rows are rounded, so they may not add up exactly.
 
-At $45 an hour that is $3,147,522 in present value. The Standard quote of $75,560 a year is 7.2% of first-year savings ($1,050,092), 5.9% of average yearly savings ($1,275,204) and 6.4% of present value. Basic is cheaper at $47,616 but allows only two document types. Here the modeled case is far larger than the assumed one ($118,487), the reverse of the SDK example. A 25% change in minutes per page moves savings by about 28% either way. The same change in page volume or cost per hour moves them by 25%. The same change in the straight-through rate moves them by about 7%, so how long manual entry takes today matters more to this buyer than how good the extraction is.
+At $45 an hour that is $3,147,522 in present value. The Standard quote of $75,560 a year is 7.2% of first-year savings ($1,050,092) and 6.4% of present value. Basic is cheaper at $47,616 but allows only two document types. Here the modeled case is far larger than the assumed one ($118,487), the reverse of the SDK example. A 25% change in minutes per page moves savings by about 28% either way. The same change in page volume or cost per hour moves them by 25%. The same change in the straight-through rate moves them by about 7%, so how long manual entry takes today matters more to this buyer than how good the extraction is.
 
 ### AI support agent
 

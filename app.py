@@ -2,7 +2,7 @@
 
     streamlit run app.py
 
-One question on one screen, then Seats or units and Method. Every number comes from the
+One question on one screen, then Assumptions, Seats and Method. Every number comes from the
 unitpricing package. ui/ holds the look, the field registry and session state. Audits and
 secondary analyses live in the README and the command line.
 """
