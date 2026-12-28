@@ -136,7 +136,54 @@ def on_reset_assumptions() -> None:
 
 
 def on_reset() -> None:
+    """Back to the first load: the default product and its values, written into every input so none keeps an edit."""
     clear_all()
+    st.session_state["p"] = PRODUCT_LABELS["sdk"]
+    load_values(FIELDS, defaults_for("sdk"))
+
+
+FOOTER_NOTE = (
+    "Structure follows a quoting and ROI model I built while consulting for a developer-tools company that sells "
+    "SDK generation."
+)
+
+
+def input_problem(product: str, v: dict[str, Any]) -> str | None:
+    """A plain sentence when the inputs describe no buyer to price, naming the inputs by their labels."""
+    if product == "sdk" and int(v["new"]) + int(v["existing"]) < 1:
+        return "Set at least one SDK, new or already maintained."
+    return None
+
+
+def assumptions_tab(top_html: str, product: str, dflt: dict[str, Any]) -> None:
+    """Every value the product sets, editable, under the verdict or the message that replaces it."""
+    with tabs[1]:
+        if not tabs[1].open:
+            return
+        st.html(top_html)
+        st.html(
+            T.note(
+                "Each product sets these values for its buyer. Change any of them and the verdict above updates. "
+                "Assumed value never counts toward the rule."
+            )
+        )
+        for group in dict.fromkeys(f.group for f in FIELDS if f.where == "tab" and f.applies(product)):
+            st.markdown(f"##### {group}")
+            fs = [f for f in FIELDS if f.where == "tab" and f.group == group and f.applies(product)]
+            for i in range(0, len(fs), 3):
+                for col, f in zip(st.columns(3), fs[i : i + 3]):
+                    render(f, dflt, col)
+        st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
+
+
+def stop_with(message: str, result_area: Any, product: str, dflt: dict[str, Any]) -> None:
+    """Inputs that cannot be priced: say why where the result goes, keep every input on screen, then stop."""
+    box = T.problem_block(message)
+    with result_area:
+        st.html(box)
+    assumptions_tab(box, product, dflt)
+    st.html(T.footer(FOOTER_NOTE, LINKS))
+    st.stop()
 
 
 @st.cache_data
@@ -222,12 +269,14 @@ with tabs[0]:
         T.note("Set for this example: " + ", ".join(shown_fixed) + ". Change these and more on the Assumptions tab.")
     )
 
+    problem = input_problem(product, values)
+    if problem:
+        stop_with(problem, result_area, product, dflt)
     data = build_data(product, values)
     try:
         s = from_dict(data)
-    except ScenarioError as exc:
-        st.error(f"Check this input: {exc}")
-        st.stop()
+    except ScenarioError:
+        stop_with("These inputs cannot be priced together. Undo the last change or press Reset.", result_area, product, dflt)
 
     rule = s.price_book.max_price_share
     q = s.quote()
@@ -477,22 +526,9 @@ with tabs[0]:
 # Assumptions: every value set for the product, editable, with the verdict on top
 # --------------------------------------------------------------------------
 
-with tabs[1]:
-    if tabs[1].open:
-        st.html(T.result_block(line.chip, line.tone, line.sentence, "", settings, line.detail, settings_short))
-        st.html(
-            T.note(
-                "Each product sets these values for its buyer. Change any of them and the verdict above updates. "
-                "Assumed value never counts toward the rule."
-            )
-        )
-        for group in dict.fromkeys(f.group for f in FIELDS if f.where == "tab" and f.applies(product)):
-            st.markdown(f"##### {group}")
-            fs = [f for f in FIELDS if f.where == "tab" and f.group == group and f.applies(product)]
-            for i in range(0, len(fs), 3):
-                for col, f in zip(st.columns(3), fs[i : i + 3]):
-                    render(f, dflt, col)
-        st.button("Reset these assumptions", on_click=on_reset_assumptions, key="reset_assumptions")
+assumptions_tab(
+    T.result_block(line.chip, line.tone, line.sentence, "", settings, line.detail, settings_short), product, dflt
+)
 
 # --------------------------------------------------------------------------
 # Other tabs: rendered only when open
@@ -703,10 +739,4 @@ with tabs[3]:
             + f"- {NEXT_STEP[s.kind]}"
         )
 
-st.html(
-    T.footer(
-        "Structure follows a quoting and ROI model I built while consulting for a developer-tools company that sells "
-        "SDK generation.",
-        LINKS,
-    )
-)
+st.html(T.footer(FOOTER_NOTE, LINKS))
