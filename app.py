@@ -513,6 +513,8 @@ with tabs[0]:
             show_flip = f_s is not None and not fence and f_s[0] < top
             # The left label reads leftward from its line and the right one rightward, so they never overlap.
             flip_left = show_flip and f_s is not None and f_s[0] <= allowed_line
+            # Near the right edge the label reads leftward from its line too, as long as it clears the other label.
+            near_edge = show_flip and f_s is not None and f_s[0] > 0.7 * top and allowed_line < 0.42 * top
             fig.add_vline(x=allowed_line, line=dict(color=T.MUTED, width=1.2, dash="dash"))
             fig.add_annotation(
                 x=allowed_line,
@@ -533,7 +535,7 @@ with tabs[0]:
                     text=f" Quote hits the rule at {money(f_s[0])} ",
                     showarrow=False,
                     font=dict(color=T.MUTED, size=12),
-                    xanchor="right" if flip_left else "left",
+                    xanchor="right" if flip_left or near_edge else "left",
                     yanchor="bottom",
                 )
         fig.update_layout(margin=dict(t=30, b=4))

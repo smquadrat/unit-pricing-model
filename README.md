@@ -45,7 +45,8 @@ Support work is 59% of them. Further down, each input moves 10% up and down, so 
 out.
 
 **Try this.** Lower support issues to 1 per million calls and the share rises to 14.3%. Set the tier to Basic and the
-app says Basic allows up to 2 SDKs, fewer than this buyer needs. On **Assumptions**, every other buyer input, the
+app says Basic allows up to 2 SDKs, fewer than this buyer needs. Choose Premium with staff cost at $45 an hour and the
+quote takes 51.2% of first-year savings, over the price rule. On **Assumptions**, every other buyer input, the
 assumed-value inputs, the horizon and the rule are explained and editable, with the verdict on top. **Seats** shows
 when seat pricing would catch up, on either product. **Method** builds the quote in seven steps and lists every tier
 with its limits.
@@ -234,7 +235,7 @@ approved images.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest                     # 187 tests, including headless runs of the app and the limit test
+python -m pytest                     # includes headless runs of the app and the limit test
 python scripts/run_examples.py       # every worked example above
 streamlit run app.py
 ```
