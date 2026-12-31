@@ -19,7 +19,7 @@ I also used the model to illustrate the choice of unit on 1,000 synthetic buyers
 
 ![How the model works: a seller’s price book and the buyer’s own inputs produce a quote and a value check, the price check compares them and the buyer receives a summary whose numbers are checked against the model](docs/diagrams/overview.png)
 
-The quote and the value check in my essay [When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/) come from this model. [A short summary of the model](https://sebastianquadrat.com/work/#unit-pricing) is on my website. My [inference-cost pricing model](https://github.com/smquadrat/inference-cost-pricing-model) covers the other limit on price: what an AI product costs to serve.
+The example quote in my essay [When AI does the work, price the work](https://sebastianquadrat.com/writing/when-ai-does-the-work-price-the-work/) comes from this model. [A short summary of the model](https://sebastianquadrat.com/work/#unit-pricing) is on my website. My [inference-cost pricing model](https://github.com/smquadrat/inference-cost-pricing-model) covers the other limit on price: what an AI product costs to serve.
 
 ## The app
 
