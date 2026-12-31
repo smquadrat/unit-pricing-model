@@ -147,7 +147,7 @@ def on_reset() -> None:
 
 
 FOOTER_NOTE = (
-    "Structure follows a quoting and ROI model I built while consulting for a developer-tools company that sells SDK generation."
+    "Structure follows a quoting and ROI model I built as a consultant to Stainless, rebuilt with synthetic prices and inputs."
 )
 
 
@@ -236,6 +236,7 @@ with tabs[0]:
         list(PRODUCT_LABELS.values()),
         default=PRODUCT_LABELS["sdk"],
         key="p",
+        required=True,
         on_change=on_product,
         label_visibility="collapsed",
     )

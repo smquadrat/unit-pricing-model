@@ -15,7 +15,7 @@ I also used the model to illustrate the choice of unit on 1,000 synthetic buyers
 - **Per-SDK pricing left 31% to 38% of buyers out of line with their savings across 50 random seeds. Seats left 37% to 45%** when engineering headcount follows API traffic at a correlation of 0.6. The ranges overlap, but within every one of the 50 seeds per-SDK pricing beats seats (seed 42: 33.6% and 41.3%). Out of line means paying more than double the share of savings the median buyer pays or less than half of it.
 - **Seats caught up once that correlation reached 0.8** (0.8 or 0.9 across 50 random seeds).
 - **A traffic layer cut the out-of-line share to 21% to 29% across seeds (25.1% at seed 42).** It raises 30% of revenue, with the per-SDK quote scaled to the other 70%. Support work is 68% of the hours the base buyer saves over 36 months and 59% in the first year. That work scales with API traffic, which the SDK count tracks only weakly in this population.
-- **The ranking can flip.** If endpoints did not follow API scale, the two would be almost level at 0.6. Replacing a fifth of each buyer’s value with a term that scales with team size puts seats ahead. [What tilts the result](#what-tilts-the-result) has each case.
+- **The ranking can flip.** If endpoints did not follow API scale, the two would be almost level at 0.6. Replacing a fifth of each buyer’s value with a term that scales with team size puts seats ahead. [What tilts the result](#what-tilts-the-result) lists each case.
 
 ![How the model works: a seller’s price book and the buyer’s own inputs produce a quote and a value check, the price check compares them and the buyer receives a summary whose numbers are checked against the model](docs/diagrams/overview.png)
 

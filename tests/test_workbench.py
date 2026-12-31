@@ -234,8 +234,8 @@ def test_app_runs_headless_on_both_products():
     # Each control carries its explanation. The values set elsewhere point to the Assumptions tab.
     assert "Issues an engineer handles today that typed SDKs would prevent. Each one counts as saved." in text
     assert "Set for this example: 25M API calls a month, 1 hour per support issue, 40,000 developer users" in text
-    # Synthetic is said once, in the header.
-    assert text.lower().count("synthetic") == 1
+    # Synthetic is said twice: in the header and in the footer line on where the structure comes from.
+    assert text.lower().count("synthetic") == 2
     # The support chain is one bar, marked as partly set on the Assumptions tab. Rows set there say so.
     swing = next(h.proto.body for h in at.html if "wb-swing" in h.proto.body)
     assert "Support work: calls × issue rate × hours per issue · calls and hours on Assumptions tab" in swing
@@ -282,7 +282,7 @@ def test_assumptions_tab_changes_the_verdict_and_resets():
     assert "changed" not in _res(at)
 
 
-def test_other_tabs_render_and_name_no_client():
+def test_other_tabs_render_and_name_the_client_only_in_the_footer():
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
@@ -291,7 +291,7 @@ def test_other_tabs_render_and_name_no_client():
         at.session_state["tab"] = tab
         at.run()
         assert not at.exception and text in _all(at), tab
-        assert "Stainless" not in _all(at)
+        assert _all(at).count("Stainless") == 1 and "built as a consultant to Stainless" in _all(at)
     at.session_state["tab"] = "Seats"
     at.run()
     # No slider: the table shows the default correlation and the point where seats catch up.
